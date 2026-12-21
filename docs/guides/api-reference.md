@@ -425,7 +425,7 @@ Value types, defaults and pure `toCss` converters — exported from the root **a
 
 | Value | Default | Converters |
 |---|---|---|
-| `BackgroundValue` | `defaultBackground` (+ `defaultBackgroundImage`) | `backgroundToCss` |
+| `BackgroundValue` | `defaultBackground` (+ `defaultBackgroundImage`, `BACKGROUND_IMAGE_POSITIONS`) | `backgroundToCss` |
 | `BorderValue` | `defaultBorder` | `borderToCss`, `borderStroke`, `uniformCorners`, `cornerShorthand`, `normalizeBorderWidth`, `normalizeBorderRadius`, `BORDER_STYLES` |
 | `EffectsValue` | `defaultEffects` | `effectsToCss`, `shadowToCss` |
 | `LayoutValue` | `defaultLayout` | `layoutToCss`, `horizontalToTextAlign`, `verticalToVerticalAlign`, `verticalAlignToCss` |

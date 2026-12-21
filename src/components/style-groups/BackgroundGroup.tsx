@@ -1,5 +1,6 @@
 import { IconGradienter, IconPhoto, IconSquareFilled, IconSquareOff } from "@tabler/icons-react";
 import {
+    BACKGROUND_IMAGE_POSITIONS,
     defaultBackground,
     defaultBackgroundImage,
     type BackgroundImagePosition,
@@ -27,7 +28,7 @@ const sizeOptionsFor = (t: BuilderLabels): { label: string; value: BackgroundIma
     { label: t.styleGroups.background.auto, value: "auto" },
 ];
 
-const POSITION_OPTIONS: BackgroundImagePosition[] = ["center", "top", "bottom", "left", "right"];
+const POSITION_OPTIONS: BackgroundImagePosition[] = [...BACKGROUND_IMAGE_POSITIONS];
 
 export interface BackgroundGroupProps extends StyleGroupProps<BackgroundValue> {
     /** Which fill modes this block offers — defaults to all (incl. image) */

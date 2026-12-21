@@ -7,6 +7,7 @@ import {
     defaultLayout,
     defaultSpacing,
     effectsToCss,
+    cssKeyword,
     cssNumber,
     paddingToCss,
     sideShorthand,
@@ -19,6 +20,15 @@ import {
 } from "../../../style-props/index.ts";
 import { toPlacement, type Placement } from "../../align.ts";
 
+/**
+ * How the picture fills a box whose width AND height are both set (Figma's
+ * image fill modes): "cover" fills the box and crops what overflows,
+ * "contain" fits the whole picture inside it, "fill" stretches it to the box.
+ */
+export type ImageFit = "cover" | "contain" | "fill";
+
+export const IMAGE_FITS: readonly ImageFit[] = ["cover", "contain", "fill"];
+
 export interface EmailImageProps {
     src: string;
     alt: string;
@@ -26,6 +36,12 @@ export interface EmailImageProps {
     href: string;
     /** width: fixed px (capped at 100%), full, % of available width, or hug (intrinsic) */
     size: SizeValue;
+    /**
+     * Only matters once the height is fixed. Absent on documents stored
+     * before the option existed, which read as "fill" — the stretch every
+     * fixed-height image had; new images are created with "cover".
+     */
+    fit?: ImageFit;
     /** horizontal = where the picture sits in its parent: "auto" follows the
      *  parent container's alignment (resolved by the parent before render —
      *  ../../align.ts), any other value overrides it (margin-auto technique) */
@@ -42,11 +58,18 @@ export const emailImageDefaults: EmailImageProps = {
     alt: "",
     href: "",
     size: { width: "fixed", widthPx: 552, height: "hug", heightPx: 100 },
+    // No `fit` here: defaults are filled in under stored props on both
+    // surfaces, so a default would re-crop every image stored before the
+    // option. New images get "cover" from the block's onCreate instead.
     layout: { ...defaultLayout, horizontal: "auto" },
     border: defaultBorder,
     spacing: defaultSpacing,
     effects: defaultEffects,
 };
+
+/** The fit in effect: none while the height follows the picture. */
+export const emailImageFit = (props: EmailImageProps): ImageFit | undefined =>
+    props.size?.height === "fixed" ? cssKeyword(props.fit, IMAGE_FITS, "fill") : undefined;
 
 /** Where the picture sits. A document stored before images had a layout
  *  centred them; an unresolved "auto" (a parent that does not place) is start. */
@@ -55,6 +78,7 @@ export const emailImagePlacement = (props: EmailImageProps): Placement =>
 
 export const emailImageStyles = (props: EmailImageProps): CSSProperties => {
     const horizontal = emailImagePlacement(props);
+    const fit = emailImageFit(props);
     return {
         width:
             props.size?.width === "fixed" ? props.size.widthPx
@@ -63,6 +87,11 @@ export const emailImageStyles = (props: EmailImageProps): CSSProperties => {
             : "auto",
         maxWidth: "100%",
         height: props.size?.height === "fixed" ? props.size.heightPx : "auto",
+        // Crop or letterbox instead of stretching. Where a client drops
+        // object-fit (Yahoo, the Gmail apps on non-Gmail accounts) the picture
+        // stretches to the box as "fill" does; Outlook on Windows never sees
+        // the height at all (email.tsx).
+        ...(fit && fit !== "fill" ? { objectFit: fit, objectPosition: "center" } : {}),
         display: "block",
         marginLeft: horizontal === "start" ? 0 : "auto",
         marginRight: horizontal === "end" ? 0 : "auto",

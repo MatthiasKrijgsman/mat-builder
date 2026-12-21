@@ -121,11 +121,15 @@ export function vmlFill(background: { type?: string; gradient?: { from?: string;
     }
     if (background?.type === "image" && imageUrl) {
         const color = vmlColor(background.color);
-        // "frame" stretches to the shape, the closest VML has to cover/contain
-        const type = background.image?.size === "cover" || background.image?.size === "contain" ? "frame" : "tile";
+        // "frame" sizes the picture to the shape; `aspect` then keeps its
+        // ratio — "atleast" covers the shape (cropping), "atmost" fits inside
+        // it. Without the attribute Outlook stretches the picture to the box.
+        const size = background.image?.size;
+        const type = size === "cover" || size === "contain" ? "frame" : "tile";
+        const aspect = size === "cover" ? ' aspect="atleast"' : size === "contain" ? ' aspect="atmost"' : "";
         // Quotes, parentheses and spaces percent-encoded, as in the CSS url()
         const src = imageUrl.replace(/["'()\s]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`);
-        return `<v:fill type="${type}" src="${escapeHtml(src)}"${color ? ` color="${escapeHtml(color)}"` : ""} />`;
+        return `<v:fill type="${type}"${aspect} src="${escapeHtml(src)}"${color ? ` color="${escapeHtml(color)}"` : ""} />`;
     }
     return "";
 }

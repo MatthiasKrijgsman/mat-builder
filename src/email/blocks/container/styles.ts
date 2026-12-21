@@ -57,6 +57,14 @@ export interface EmailContainerProps {
      * option existed; new containers are created with "auto" (onCreate).
      */
     columns?: RowColumns;
+    /**
+     * Figma's "Clip content": children are cut off at the container's edge —
+     * what makes a picture flush with a rounded card follow the card's
+     * corners. Off unless set. Best effort in the output: `overflow: hidden`
+     * is honoured by Apple Mail, Gmail, Outlook.com and Yahoo on the web, and
+     * ignored by Outlook on Windows (which has no rounded corners to clip to).
+     */
+    clip?: boolean;
     size: SizeValue;
     background: BackgroundValue;
     border: BorderValue;
@@ -89,7 +97,19 @@ export const emailContainerStyles = (props: EmailContainerProps): CSSProperties 
     ...spacingToCss(props.spacing),
     ...effectsToCss(props.effects),
     ...layoutToCss(props.layout),
+    ...(props.clip ? { overflow: "hidden" } : {}),
 });
+
+/**
+ * Output only: the content cell repeats the corner radius and the clip. A
+ * table does not reliably clip its cells to its own rounded corners, a cell
+ * clips its content.
+ */
+export const emailContainerClipCellStyles = (props: EmailContainerProps): CSSProperties => {
+    if (!props.clip) return {};
+    const { borderRadius } = borderToCss(props.border);
+    return { ...(borderRadius ? { borderRadius } : {}), overflow: "hidden" };
+};
 
 /** Fixed height (px) of the container's whole box, when set. */
 export const containerFixedHeight = (props: EmailContainerProps): number | undefined =>

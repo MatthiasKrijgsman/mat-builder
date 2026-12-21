@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactElement, ReactNode } from "react";
-import { Column, Row, Section } from "react-email";
+import { Column, Row } from "react-email";
 import { safeUrl } from "../../../core/safe-url.ts";
 import { withVerticalGap } from "../../gap.ts";
 import { escapeHtml, msoOnly, vmlFill } from "../../mso.ts";
@@ -10,6 +10,7 @@ import { cssNumber, horizontalToTextAlign, verticalToVerticalAlign } from "../..
 import { emailRootDefaults, type EmailRootProps } from "../email-root/styles.ts";
 import {
     containerContentHeight,
+    emailContainerClipCellStyles,
     emailContainerCellClass,
     emailContainerCellStyles,
     emailContainerStyles,
@@ -37,7 +38,7 @@ import {
  * into the shape's inset.
  */
 
-/** react-email's <Section>, with its cell exposed: the padding keys go on the td, the rest on the table. */
+/** The container's own table — react-email's <Section> markup, with its cell exposed: the padding keys go on the td, the rest on the table. */
 function section(style: CSSProperties, content: ReactNode, cellStyle?: CSSProperties): ReactElement {
     const table: Record<string, unknown> = {};
     const cell: Record<string, unknown> = {};
@@ -296,8 +297,9 @@ export const containerEmail: EmailRenderer<EmailContainerProps> = (props, childr
         );
     }
 
+    const clip = emailContainerClipCellStyles(props);
     const vml = outlookBackground(props, ctx);
-    if (!vml) return <Section style={emailContainerStyles(props)}>{content}</Section>;
+    if (!vml) return section(emailContainerStyles(props), content, clip);
     // Outlook: padding moves into the shape's inset (mso-padding-alt zeroes
     // the cell's), so the VML paints the whole box.
     return section(
@@ -307,6 +309,6 @@ export const containerEmail: EmailRenderer<EmailContainerProps> = (props, childr
             {content}
             {msoOnly(vml.close)}
         </>,
-        { msoPaddingAlt: "0px" } as CSSProperties,
+        { msoPaddingAlt: "0px", ...clip } as CSSProperties,
     );
 };

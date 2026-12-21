@@ -111,7 +111,7 @@ describe("renderEmail", () => {
         expect(html).toContain("height:24px"); // spacer
     });
 
-    it("emits a fixed image height as both the attribute and the style", async () => {
+    it("emits a fixed image height as the style, and as the attribute only for a stretch", async () => {
         let document = buildDemoEmail();
         const containerId = document.blocks[document.rootId].children.main[0];
         const image = insertBlock(
@@ -127,9 +127,24 @@ describe("renderEmail", () => {
             },
         });
 
+        // A new image crops ("cover"): object-fit does it where it is
+        // supported, and Outlook — which has none — gets no height attribute,
+        // so it draws the picture undistorted instead of stretching it.
+        const cover = await renderEmail(document);
+        expect(cover.html).toContain("height:180px");
+        expect(cover.html).toContain("object-fit:cover");
+        expect(cover.html).not.toContain('height="180"');
+
+        // "fill" is the stretch every fixed-height image had before the
+        // option, and what a document stored without `fit` still reads as
+        document = updateProps(document, { id: image.blockId, patch: { fit: "fill" } });
         const { html } = await renderEmail(document);
         expect(html).toContain('height="180"'); // Outlook reads the attribute
         expect(html).toContain("height:180px");
+        expect(html).not.toContain("object-fit");
+        const legacy = structuredClone(document);
+        delete legacy.blocks[image.blockId].props.fit;
+        expect((await renderEmail(legacy)).html).toContain('height="180"');
 
         // "hug" height stays out of the attribute and renders as auto
         document = updateProps(document, {

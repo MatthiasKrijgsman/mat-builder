@@ -11,10 +11,30 @@ import { cssColor, cssKeyword, cssNumber, cssUrl } from "./sanitize.ts";
 export type BackgroundType = "none" | "solid" | "gradient" | "image";
 
 export type BackgroundImageSize = "cover" | "contain" | "auto";
-export type BackgroundImagePosition = "center" | "top" | "bottom" | "left" | "right";
+export type BackgroundImagePosition =
+    | "center"
+    | "top"
+    | "bottom"
+    | "left"
+    | "right"
+    | "top left"
+    | "top right"
+    | "bottom left"
+    | "bottom right";
 
 const IMAGE_SIZES: readonly BackgroundImageSize[] = ["cover", "contain", "auto"];
-const IMAGE_POSITIONS: readonly BackgroundImagePosition[] = ["center", "top", "bottom", "left", "right"];
+export const BACKGROUND_IMAGE_POSITIONS: readonly BackgroundImagePosition[] = [
+    "center",
+    "top",
+    "bottom",
+    "left",
+    "right",
+    "top left",
+    "top right",
+    "bottom left",
+    "bottom right",
+];
+const IMAGE_POSITIONS = BACKGROUND_IMAGE_POSITIONS;
 
 export interface BackgroundImageValue {
     url: string;

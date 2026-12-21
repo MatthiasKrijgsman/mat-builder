@@ -3,7 +3,7 @@ import { safeUrl } from "../../../core/safe-url.ts";
 import { cssNumber } from "../../../style-props/index.ts";
 import type { EmailRenderer } from "../../types.ts";
 import { boxWidth } from "../../width.ts";
-import { emailImageMarginPadding, emailImagePlacement, emailImageStyles, type EmailImageProps } from "./styles.ts";
+import { emailImageFit, emailImageMarginPadding, emailImagePlacement, emailImageStyles, type EmailImageProps } from "./styles.ts";
 
 const ALIGN = { start: "left", center: "center", end: "right" } as const;
 
@@ -35,7 +35,10 @@ export const imageEmail: EmailRenderer<EmailImageProps> = (props, _children, ctx
             // The width/height ATTRIBUTES are what Outlook respects (see above);
             // the CSS width stays for every other client, fluid on phones.
             width={width}
-            height={props.size?.height === "fixed" ? props.size.heightPx : undefined}
+            // The height attribute only for a stretch: with "cover" or
+            // "contain" Outlook has no object-fit to crop with, so it gets the
+            // width alone and draws the picture undistorted at its own ratio.
+            height={emailImageFit(props) === "fill" ? props.size.heightPx : undefined}
             style={emailImageStyles(props)}
         />
     );

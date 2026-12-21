@@ -114,7 +114,14 @@ export const containerBlock = defineBlock<EmailContainerProps>({
       <Divider/>
       <BackgroundGroup value={ props.background } onChange={ (background) => update({ background }) }/>
       <Divider/>
-      <BorderGroup value={ props.border } onChange={ (border) => update({ border }) }/>
+      <BorderGroup value={ props.border } onChange={ (border) => update({ border }) }>
+        <Fields.ToggleField
+          label={ t.email.container.clip }
+          description={ t.email.container.clipHint }
+          value={ props.clip ?? false }
+          onChange={ (clip) => update({ clip }) }
+        />
+      </BorderGroup>
       <Divider/>
       <SpacingGroup value={ props.spacing } onChange={ (spacing) => update({ spacing }) }/>
       <Divider/>
