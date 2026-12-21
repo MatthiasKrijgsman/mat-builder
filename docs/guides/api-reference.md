@@ -72,7 +72,7 @@ Block-set agnostic: provider + docked layout + panels + saving. `<EmailBuilder>`
 | `onSelectionChange` | `(id \| null) => void` | |
 | `mergeTags` | `MergeTag[]` | pass a stable array |
 | `patterns` | `BlockPattern[]` | pass a stable array |
-| `features` | `BuilderFeatures` | `{ visibility?: boolean }` — all on by default; `{ visibility: false }` hides the conditional-visibility UI (inspector group, canvas badges, layer marker) for a host whose pipeline cannot honour rules. Stored rules still load and export |
+| `features` | `BuilderFeatures` | `{ visibility?: boolean; deviceVisibility?: boolean }`. `visibility` is on by default; `{ visibility: false }` hides the conditional-visibility UI (inspector group, canvas badges, layer marker) for a host whose pipeline cannot honour rules. `deviceVisibility` (the "Show on" desktop/mobile control) is off by default and on in `<EmailBuilder>`, whose renderer honours it. Stored values still load and export either way |
 | `labels` | `BuilderLabelOverrides` | any subset of `DEFAULT_LABELS`, deep-merged over the English — every string in the chrome, the inspector groups and the email preset's forms, plus `blocks[type].label` / `.containers[name].placeholder` and `categories[name]` for what `defineBlock` names ([§3 Labels](#labels)). Pass a stable object |
 | `assets` | `BuilderAssets` | `{ pick?, urlInput? }` — the host's media library, offered by every image field ([§3 Assets](#assets)). An inline object is fine |
 
@@ -200,6 +200,7 @@ Full walkthrough in the [cookbook](custom-blocks.md).
 | `wrapperAs`, `getWrapperProps` | canvas element and its DOM props |
 | `getArtboardStyle` | `(props) => CSSProperties` — root blocks only |
 | `canDelete`, `canDrag`, `selectsAsGroup` | behaviour policy |
+| `wrapper` | `true`: this block can wrap another ("Wrap in container", Cmd/Ctrl+G) and be unwrapped; `{ rowProps }`: also the row a drop on a block's left or right edge creates (docs/05 §Drop beside) |
 | `onCreate` | `(ctx: OnCreateCtx) => { props?, children? } \| void` |
 | `getDisplayName` | `(props) => string \| undefined` |
 
@@ -275,7 +276,8 @@ Props: `blocks` (required), `value`, `defaultValue`, `onChange`, `onSelectionCha
 | `<UndoRedoButtons>` | — |
 | `<ShellTopBar>` | `title`, `icon`, `documentName`, `actions`, `slots` (`ShellTopBarSlots`), `save` (read from the shell when omitted), `saveLabels`, `className` |
 | `<SaveControls>` | `save`, `labels?` |
-| `<EmailPreview>` (from `/email`) | `className`, `initialWidth`, `initialHeight`, `debounceMs`, `blocks` |
+| `<EmailPreview>` (from `/email`) | `className`, `initialWidth`, `initialHeight`, `debounceMs`, `blocks`, `onRender({ html, text, bytes })` |
+| `<EmailChecksPanel>` (from `/email`) | `className`, `bytes`, `onNavigate(blockId \| null)` — the pre-send checks `<EmailBuilder>` shows beside the preview (docs/06 §Checks) |
 
 Every component's props are exported as a type, named after it: `CanvasProps`, `ArtboardProps`, `PaletteProps`, `LayersPanelProps`, `InspectorPanelProps`, `InspectorGroupProps`, `VisibilityGroupProps`, `MergeTagValuesPanelProps`, `ToolbarProps`, `ShellTopBarProps`, `EmailPreviewProps`.
 
@@ -368,7 +370,7 @@ Exported from **both** the root and `/email/render`, so a backend never imports 
 | `defaultVisibility()` | a fresh empty rule set |
 | `OPERATOR_LABELS`, `VALUE_OPERATORS` | the vocabulary, for your own UI |
 
-`BlockVisibility` = `{ mode: "always" | "rules", match: "all" | "any", rules: VisibilityRule[] }`.
+`BlockVisibility` = `{ mode: "always" | "rules", match: "all" | "any", rules: VisibilityRule[], devices?: "all" | "desktop" | "mobile" }` (`VisibilityDevices`; docs/06 §Device visibility).
 `VisibilityRule` = `{ token, operator, value? }`; `VisibilityOperator` = `"exists" | "notExists" | "eq" | "neq" | "contains" | "notContains"`.
 
 ### Output pipeline

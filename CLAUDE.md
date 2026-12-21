@@ -26,7 +26,7 @@ The docs are living documents: when an implementation decision deviates from the
 ## Commands
 
 - **Watch build:** `pnpm dev:watch` (rebuilds `dist/` on change — run alongside `pnpm site`, since the site consumes `dist/`)
-- **Email client-support check:** `pnpm email:check <file.html|file.json> [--clients=major|outlook|gmail|all|<glob,…>] [--json] [--out=file.html]` — renders a document/template JSON (or takes HTML) and reports caniemail support via doiuse-email. Needs a fresh `pnpm build` (renders with `dist/`). The same report is the playground page `/email-check` (template menu → "Check client support"; click a finding to outline its elements). Use it before and after changing any email renderer/`styles.ts`. To check the built-in samples, dump them first: `site/app/samples` uses extensionless imports, so load it with `node_modules/.bin/jiti` and write `EMAIL_SAMPLES.map(s => ({ name: s.name, document: s.document }))` to a JSON file. Data is a 2023 caniemail snapshot, documented support only — see docs/06 §Playground host.
+- **Email client-support check:** `pnpm email:check <file.html|file.json> [--clients=major|outlook|gmail|all|<glob,…>] [--json] [--out=file.html]` — renders a document/template JSON (or takes HTML) and reports caniemail support via doiuse-email. Needs a fresh `pnpm build` (renders with `dist/`). The same report is the playground page `/email-check` (template menu → "Check client support"; click a finding to outline its elements). Use it before and after changing any email renderer/`styles.ts`. To check the built-in samples, dump them first: `site/app/samples` uses extensionless imports, so load it with `node_modules/.bin/jiti` and write `EMAIL_SAMPLES.map(s => ({ name: s.name, document: s.document }))` to a JSON file. Data is a 2023 caniemail snapshot, documented support only — see docs/06 §Playground host. The script is TypeScript run by Node itself, so it needs Node 22.18+ (it fails on Node 20, which `engines` otherwise allows).
 
 ## Architecture
 
@@ -57,6 +57,9 @@ The docs are living documents: when an implementation decision deviates from the
 - Undo/redo = snapshot history over the immutable document; `updateProps` coalesces (~800 ms) so typing is one undo step.
 - One `monitorForElements` per provider performs all DnD mutations; drop targets only render indicators. All drag data is branded with a per-instance `instanceId` symbol.
 - Editor and output rendering are separate per block (`editRender` vs the email renderer), sharing a `styles.ts` per block for visual parity.
+- **The parent aligns its children** (docs/06 §Alignment): a container's horizontal alignment places every child narrower than it, on both surfaces; `image`/`button` carry their own alignment where `"auto"` (the default) follows the container. Resolved parent-first — `getChildLayout` on the canvas, `emailChildProps` in the output — never by the child looking up.
+- **`defaultProps` are merged under stored props on both surfaces**, so a new default changes every stored document. A prop whose absence must keep meaning the old behaviour (`container.columns`, `image.fit`) stays out of `defaultProps` and is set for new blocks in `onCreate`.
+- A new `BlockNode` field has to be carried in four places or it is silently lost: `duplicateBlock`, `repairDocument`, `materializeBlock` and `specFromSubtree`.
 
 ## Publishing
 

@@ -236,7 +236,7 @@ Already flagged as open questions in `docs/README.md`; worth pricing now so we c
 | Saved/reusable sections | M | Document model already supports serializing a subtree |
 | ESP conditionals (`{{#if}}`/Liquid) | M | ✅ 0.3.0 — `renderEmail(doc, { conditionals: { wrap } })`, 06 §Conditional visibility |
 | Template thumbnails/previews | S–M | For a template gallery in the host |
-| Multi-select + copy/paste | M | Deferred from v1 |
+| Multi-select + copy/paste | M | Copy/cut/paste ✅ (04 §Keyboard); multi-select still deferred |
 | Import an existing HTML email | L | Say no early and clearly — it is a different product |
 
 ---

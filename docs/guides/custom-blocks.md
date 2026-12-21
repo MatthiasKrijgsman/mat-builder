@@ -355,7 +355,7 @@ Collapsible sections, one per style value. All take `value`, `onChange`, `label?
 | `BackgroundGroup` | `BackgroundValue` | `modes?: BackgroundType[]` |
 | `BorderGroup` | `BorderValue` | — |
 | `EffectsGroup` | `EffectsValue` | — |
-| `LayoutGroup` | `LayoutValue` | `fields?: ("horizontal" \| "vertical" \| "gap")[]` |
+| `LayoutGroup` | `LayoutValue` | `fields?: ("horizontal" \| "vertical" \| "gap")[]`; `self?` for a block that aligns ITSELF (adds "Auto": follow the container — docs/06 §Alignment) |
 | `SizeGroup` | `SizeValue` | `fields?: ("width" \| "height")[]`, `widthModes?`, `heightModes?`, `blockId?` |
 | `SpacingGroup` | `SpacingValue` | `fields?: ("padding" \| "margin")[]` |
 | `TypographyGroup` | `TypographyValue` | `fields?: ("fontFamily" \| "fontSize" \| "lineHeight" \| "letterSpacing" \| "color" \| "opacity" \| "align")[]` |

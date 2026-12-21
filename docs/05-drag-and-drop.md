@@ -53,6 +53,12 @@ dropTargetForElements({
 });
 ```
 
+#### Drop beside
+
+In a **vertical** container the outer 24px of a block's left and right edges mean something else: "next to me". The sibling target then carries `beside: "left" | "right"` (with that single allowed edge, so the indicator is a vertical line on that side), and the monitor resolves it before anything else (`resolveDropBeside`): the target is wrapped in a new row and the dragged block lands on that side — `placeBeside`, one command and one undo step. The band is narrow on purpose (and off for blocks under 96px wide), so before/after stays what a drop means almost everywhere.
+
+Which block is the row comes from the registry, not the core: the first definition whose `wrapper` is `{ rowProps }`, that the target's parent accepts and that accepts both blocks (`findRowWrapper`). The email preset's `container` declares a bare auto row (horizontal, no padding, 16px gap), so wrapping moves nothing and each block keeps its width. No such definition, no gesture.
+
 ### b) Container targets (each `ContainerSlot`)
 
 Every container slot is a drop target that resolves to "insert **into me**" (at the end, or as the only child when empty). This is what makes empty containers droppable and gives a forgiving "drop anywhere in the padding" behavior:
