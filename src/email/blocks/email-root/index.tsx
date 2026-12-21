@@ -3,6 +3,7 @@ import { defineBlock } from "../../../core/define-block.ts";
 import { acceptsEmailContent } from "../../accepts.ts";
 import * as Fields from "../../../components/fields/index.ts";
 import { SpacingGroup, TypographyGroup } from "../../../components/style-groups/index.ts";
+import { InspectorGroup } from "../../../components/inspector/InspectorGroup.tsx";
 import { SIZE_BOX_CLASS, useLabels } from "../../../react/hooks.ts";
 import { defaultBackground, defaultSize } from "../../../style-props/index.ts";
 import { emailRootBodyStyles, emailRootContainerStyles, emailRootDefaults, type EmailRootProps } from "./styles.ts";
@@ -70,6 +71,28 @@ export const emailRootBlock = defineBlock<EmailRootProps>({
           onChange={ (light) => update({ colorScheme: light ? "light" : "auto" }) }
         />
       </div>
+      <Divider />
+      <InspectorGroup label={ t.email.root.details }>
+        <Fields.MergeTagTextField
+          label={ t.email.root.previewText }
+          description={ t.email.root.previewTextHint }
+          value={ props.previewText }
+          onChange={ (previewText) => update({ previewText }) }
+        />
+        <Fields.MergeTagTextField
+          label={ t.email.root.title }
+          description={ t.email.root.titleHint }
+          value={ props.title }
+          onChange={ (title) => update({ title }) }
+        />
+        <Fields.TextField
+          label={ t.email.root.language }
+          description={ t.email.root.languageHint }
+          placeholder="en"
+          value={ props.lang }
+          onChange={ (lang) => update({ lang }) }
+        />
+      </InspectorGroup>
       <Divider />
       <TypographyGroup
         label={ t.email.root.typography }

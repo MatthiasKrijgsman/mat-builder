@@ -1248,3 +1248,37 @@ describe("alignment (docs/06 §Alignment)", () => {
         expect(containerChildLayout(stack, { layout: { horizontal: "start", vertical: "start", gap: 0 } }, "button")).toBeUndefined();
     });
 });
+
+describe("head and inbox metadata", () => {
+    it("always declares the viewport and the language", async () => {
+        const { html } = await renderEmail(createDocument(registry, "email-root"));
+        expect(html).toContain('<meta name="viewport" content="width=device-width, initial-scale=1"');
+        expect(html).toMatch(/<html[^>]*lang="en"/);
+        expect(html).not.toContain("<title>");
+    });
+
+    it("emits the title, the language and a hidden preheader", async () => {
+        let document = createDocument(registry, "email-root");
+        document = updateProps(document, {
+            id: document.rootId,
+            patch: { title: "Your order", previewText: "Hi {{first_name}}, it shipped", lang: "nl-NL" },
+        });
+        const { html, text } = await renderEmail(document, { values: { "{{first_name}}": "Sam" }, substituteTokens: true });
+        expect(html).toContain("<title>Your order</title>");
+        expect(html).toMatch(/<html[^>]*lang="nl-NL"/);
+        expect(html.match(/<title>/g)).toHaveLength(1);
+        // Hidden, ahead of the content, and personalised like any other copy
+        expect(html).toMatch(/<div[^>]*display:none[^>]*>\s*Hi Sam, it shipped/);
+        expect(html.indexOf("it shipped")).toBeLessThan(html.indexOf("max-width:600px"));
+        // …and not part of the plain-text variant's visible copy twice over
+        expect(text.match(/it shipped/g)?.length ?? 0).toBeLessThanOrEqual(1);
+    });
+
+    it("refuses a malformed language tag", async () => {
+        let document = createDocument(registry, "email-root");
+        document = updateProps(document, { id: document.rootId, patch: { lang: 'en" onload="x' } });
+        const { html } = await renderEmail(document);
+        expect(html).toMatch(/<html[^>]*lang="en"/);
+        expect(html).not.toContain("onload");
+    });
+});

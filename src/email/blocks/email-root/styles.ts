@@ -44,6 +44,19 @@ export interface EmailRootProps {
      * it to each client.
      */
     colorScheme?: "auto" | "light";
+    /**
+     * The preheader: the line an inbox shows after the subject. Emitted as
+     * hidden text at the very top of the body, padded so the client does not
+     * fill the rest of the line with the email's first visible words. May
+     * hold merge-tag tokens. Empty = none.
+     */
+    previewText?: string;
+    /** The document `<title>`: what a screen reader announces and a browser
+     *  tab shows for the web version. May hold merge-tag tokens. Empty = none. */
+    title?: string;
+    /** BCP 47 language tag for `<html lang>` — it picks the screen reader's
+     *  voice and the hyphenation rules. Empty or malformed reads as "en". */
+    lang?: string;
 }
 
 export const emailRootDefaults: EmailRootProps = {
@@ -51,6 +64,9 @@ export const emailRootDefaults: EmailRootProps = {
     contentWidthMode: "fixed",
     contentWidth: 600,
     colorScheme: "light",
+    previewText: "",
+    title: "",
+    lang: "en",
     spacing: { padding: symmetricSides(24, 12), margin: uniformSides(0) },
     typography: { ...defaultTypography, fontFamily: SYSTEM_FONT_STACK },
 };
@@ -75,3 +91,12 @@ export const emailRootContainerStyles = (props: EmailRootProps): CSSProperties =
 /** The fixed content width in px (the design width every px figure in the output is based on). */
 export const emailRootContentWidth = (props: EmailRootProps): number =>
     Math.round(cssNumber(props.contentWidth, emailRootDefaults.contentWidth));
+
+/** A BCP 47 tag as far as an attribute needs checking: letters, digits and hyphens. */
+const LANG = /^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{1,8})*$/;
+
+/** The `lang` the output declares — the stored tag when well-formed, else "en". */
+export const emailRootLang = (props: EmailRootProps): string => {
+    const lang = typeof props.lang === "string" ? props.lang.trim() : "";
+    return LANG.test(lang) ? lang : "en";
+};
