@@ -11,6 +11,7 @@ import {
     defaultSize,
     effectsToCss,
     layoutToCss,
+    normalizeBorderWidth,
     sizeToCss,
     spacingToCss,
     uniformSides,
@@ -86,9 +87,27 @@ export const emailContainerStyles = (props: EmailContainerProps): CSSProperties 
     ...layoutToCss(props.layout),
 });
 
-/** Fixed height (px) when set — lands on the cell (td) so vertical-align has a box to act in. */
+/** Fixed height (px) of the container's whole box, when set. */
 export const containerFixedHeight = (props: EmailContainerProps): number | undefined =>
-    props.size?.height === "fixed" ? props.size.heightPx : undefined;
+    props.size?.height === "fixed" ? cssNumber(props.size.heightPx, defaultSize.heightPx) : undefined;
+
+/**
+ * The height (px) the container's CONTENT cell gets when the height is fixed:
+ * the box less its vertical padding and border. The canvas frame is a
+ * border-box, so the fixed height is the whole box there; in the output the
+ * padding sits on the outer cell and this lands on the inner one — handing
+ * it the full height would grow the box by the padding.
+ */
+export const containerContentHeight = (props: EmailContainerProps): number | undefined => {
+    const height = containerFixedHeight(props);
+    if (height === undefined) return undefined;
+    const padding = props.spacing?.padding;
+    const border = normalizeBorderWidth(props.border?.width);
+    return Math.max(
+        0,
+        height - cssNumber(padding?.top) - cssNumber(padding?.bottom) - cssNumber(border.top) - cssNumber(border.bottom),
+    );
+};
 
 /*
  * Responsive stacking (docs/06 §Responsive output).
@@ -166,7 +185,7 @@ export const emailContainerCellStyles = (
     const gap = props.layout?.gap ?? 0;
     return {
         width: `${(100 / count).toFixed(2)}%`,
-        height: containerFixedHeight(props),
+        height: containerContentHeight(props),
         verticalAlign: verticalToVerticalAlign(props.layout?.vertical ?? "start"),
         paddingLeft: index > 0 ? gap / 2 : 0,
         paddingRight: index < count - 1 ? gap / 2 : 0,

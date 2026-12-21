@@ -8,7 +8,7 @@ import { autoRowWidths, boxWidth, containerInnerWidth } from "../../width.ts";
 import { cssNumber, horizontalToTextAlign, verticalToVerticalAlign } from "../../../style-props/index.ts";
 import { emailRootDefaults, type EmailRootProps } from "../email-root/styles.ts";
 import {
-    containerFixedHeight,
+    containerContentHeight,
     emailContainerCellClass,
     emailContainerCellStyles,
     emailContainerStyles,
@@ -105,7 +105,7 @@ function hybridColumns(props: EmailContainerProps, kids: ReactElement[], ctx: Em
     const valign = verticalToVerticalAlign(props.layout?.vertical ?? "start");
     const textAlign = horizontalToTextAlign(props.layout?.horizontal ?? "start");
     const align = ALIGN[props.layout?.horizontal === "center" || props.layout?.horizontal === "end" ? props.layout.horizontal : "start"];
-    const height = containerFixedHeight(props);
+    const height = containerContentHeight(props);
     const root = ctx.document.blocks[ctx.document.rootId]?.props as Partial<EmailRootProps> | undefined;
     const fontSize = cssNumber(root?.typography?.fontSize, emailRootDefaults.typography.fontSize);
     const shrinks = columns.some((width) => width === undefined);
@@ -168,7 +168,7 @@ function autoTableRow(props: EmailContainerProps, kids: ReactElement[], ctx: Ema
     const widths = autoRowWidths(props, ctx.childNodes.content ?? [], ctx.availableWidth);
     const valign = verticalToVerticalAlign(props.layout?.vertical ?? "start");
     const align = ALIGN[props.layout?.horizontal === "center" || props.layout?.horizontal === "end" ? props.layout.horizontal : "start"];
-    const height = containerFixedHeight(props);
+    const height = containerContentHeight(props);
     const cells = kids.map((_child, index) => {
         const paddingLeft = index > 0 ? gap / 2 : 0;
         const paddingRight = index < kids.length - 1 ? gap / 2 : 0;
@@ -214,7 +214,7 @@ function autoTableRow(props: EmailContainerProps, kids: ReactElement[], ctx: Ema
 export const containerEmail: EmailRenderer<EmailContainerProps> = (props, children, ctx) => {
     const kids = children.content ?? [];
     const gap = props.layout?.gap ?? 0;
-    const height = containerFixedHeight(props);
+    const height = containerContentHeight(props);
     const vertical = props.layout?.vertical ?? "start";
 
     let content: ReactNode;

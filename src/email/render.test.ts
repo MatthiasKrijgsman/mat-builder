@@ -154,8 +154,12 @@ describe("renderEmail", () => {
         });
 
         const { html } = await renderEmail(document);
-        // Height + vertical-align land on a td so email clients honor them
-        expect(html).toMatch(/<td[^>]*height:240px[^>]*vertical-align:middle|<td[^>]*vertical-align:middle[^>]*height:240px/);
+        // Height + vertical-align land on a td so email clients honor them. The
+        // cell gets the height LESS the container's vertical padding (24 + 24),
+        // which sits on the outer cell — the box is 240 in all, as on the canvas.
+        expect(html).toMatch(/<table[^>]*height:240px/);
+        expect(html).toMatch(/<td[^>]*height:192px[^>]*vertical-align:middle|<td[^>]*vertical-align:middle[^>]*height:192px/);
+        expect(html).not.toMatch(/<td[^>]*height:240px/);
     });
 
     it("renders style groups (gradient, border, shadow, gap) into email-safe CSS", async () => {

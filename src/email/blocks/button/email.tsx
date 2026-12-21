@@ -1,24 +1,27 @@
-import { Button, Section } from "react-email";
+import { Section } from "react-email";
 import { safeUrl } from "../../../core/safe-url.ts";
-import { cssFontFamily, cssNumber, DEFAULT_WIDTH_PCT, defaultTypography, normalizeBorderRadius } from "../../../style-props/index.ts";
+import { cssFontFamily, cssNumber, DEFAULT_WIDTH_PCT, defaultTypography, normalizeBorderRadius, normalizeBorderWidth } from "../../../style-props/index.ts";
 import { escapeHtml, hideFromMso, msoOnly, vmlColor, vmlFill } from "../../mso.ts";
 import type { EmailBlockContext, EmailRenderer } from "../../types.ts";
 import { emailRootDefaults, type EmailRootProps } from "../email-root/styles.ts";
 import { emailButtonStyles, emailButtonWrapperStyles, estimateButtonWidth, type EmailButtonProps } from "./styles.ts";
 
 /*
- * Outlook on Windows draws react-email's button square and cannot paint a
- * gradient, so a rounded or gradient button also ships the "bulletproof"
- * VML version (a `v:roundrect`, the buttons.cm pattern) that only Outlook
- * sees, and the regular anchor is hidden from it. A square, solid button
- * needs none of this — react-email's own button already works there.
+ * The button is a plain padded anchor: its box is the label's line (font size
+ * x line height) plus the padding, exactly what the canvas draws. Outlook on
+ * Windows honours neither padding on an anchor nor a corner radius or a
+ * gradient, so it gets the "bulletproof" VML version instead (a
+ * `v:roundrect`, the buttons.cm pattern) and never sees the anchor.
+ *
+ * (react-email's own <Button> is not used: it sets its label in a 120%
+ * line-height span, which makes the button shorter than its typography says
+ * and ignores the Line height control altogether.)
  */
 
-function outlookButton(props: EmailButtonProps, href: string | undefined, ctx: EmailBlockContext): string | null {
+function outlookButton(props: EmailButtonProps, href: string | undefined, ctx: EmailBlockContext): string {
     const radius = normalizeBorderRadius(props.border?.radius);
     const corner = Math.max(radius.topLeft, radius.topRight, radius.bottomRight, radius.bottomLeft);
     const gradient = props.background?.type === "gradient";
-    if (corner <= 0 && !gradient) return null;
 
     const root = ctx.document.blocks[ctx.document.rootId]?.props as Partial<EmailRootProps> | undefined;
     const base = { ...emailRootDefaults.typography, ...root?.typography };
@@ -38,12 +41,20 @@ function outlookButton(props: EmailButtonProps, href: string | undefined, ctx: E
         // VML shapes need a width; a Hug button's is estimated from its label
         : estimateButtonWidth(props, room),
     );
-    const height = Math.round(fontSize * cssNumber(type.lineHeight, defaultTypography.lineHeight) + top + bottom);
+    const borderWidth = normalizeBorderWidth(props.border?.width);
+    // The anchor's box: one line of the label, its padding and its border
+    const height = Math.round(
+        fontSize * cssNumber(type.lineHeight, defaultTypography.lineHeight) +
+            top +
+            bottom +
+            cssNumber(borderWidth.top) +
+            cssNumber(borderWidth.bottom),
+    );
     // arcsize is the corner radius as a share of the shorter side
-    const arcsize = Math.min(50, Math.round((corner / Math.min(width, height)) * 100));
+    const arcsize = Math.min(50, Math.round((corner / Math.max(1, Math.min(width, height))) * 100));
 
     const fill = props.background?.type === "none" ? "" : vmlColor(gradient ? props.background.gradient?.from : props.background?.color);
-    const strokeWidth = cssNumber(props.border?.width?.left);
+    const strokeWidth = cssNumber(borderWidth.left);
     const stroke = strokeWidth > 0 && vmlColor(props.border?.color)
         ? `strokecolor="${escapeHtml(vmlColor(props.border.color))}" strokeweight="${strokeWidth}px"`
         : `stroke="f"`;
@@ -64,27 +75,12 @@ function outlookButton(props: EmailButtonProps, href: string | undefined, ctx: E
 export const buttonEmail: EmailRenderer<EmailButtonProps> = (props, _children, ctx) => {
     // A refused href (javascript:, data:, …) renders the button without one
     const href = safeUrl(props.href);
-    const vml = outlookButton(props, href, ctx);
-    if (!vml) {
-        return (
-            <Section style={emailButtonWrapperStyles(props)}>
-                <Button href={href} style={emailButtonStyles(props)}>
-                    {props.label}
-                </Button>
-            </Section>
-        );
-    }
-    // With the VML version, every other client gets a plain anchor: react-email's
-    // Button carries its own `<!--[if mso]>` padding hacks, and a conditional
-    // comment inside the `[if !mso]` wrapper would end it early in Outlook.
     return (
         <Section style={emailButtonWrapperStyles(props)}>
-            {msoOnly(vml)}
+            {msoOnly(outlookButton(props, href, ctx))}
             {hideFromMso(
-                // Same box as react-email's Button: the label sits in a 120%
-                // inline-block, so both buttons measure alike.
                 <a href={href} target="_blank" style={{ maxWidth: "100%", ...emailButtonStyles(props) }}>
-                    <span style={{ maxWidth: "100%", display: "inline-block", lineHeight: "120%" }}>{props.label}</span>
+                    {props.label}
                 </a>,
             )}
         </Section>
