@@ -71,6 +71,14 @@ export const DEFAULT_LABELS = {
         /** Joiners between rule phrases in that tooltip, spaces included */
         joinAnd: " and ",
         joinOr: " or ",
+        /** Device visibility: the "Show on" control and its badge wording */
+        showOn: "Show on",
+        allDevices: "All",
+        desktop: "Desktop",
+        mobile: "Mobile",
+        desktopOnly: "Desktop only",
+        mobileOnly: "Mobile only",
+        deviceHint: "Applies in the sent email, on phone-sized screens. The canvas always shows the block.",
         /** Operator labels, by `VisibilityOperator` */
         operators: {
             exists: "is provided",
@@ -208,6 +216,8 @@ export const DEFAULT_LABELS = {
             horizontal: "Horizontal",
             stackOnMobile: "Stack on mobile",
             stackOnMobileHint: "Below {breakpoint}px the columns stack top to bottom in the sent email.",
+            stackReverse: "Reverse order when stacked",
+            stackReverseHint: "The last column goes on top. The desktop order stays as it is.",
             columns: "Columns",
             columnsAuto: "Auto",
             columnsEqual: "Equal",

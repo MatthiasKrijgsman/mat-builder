@@ -102,6 +102,14 @@ export const containerBlock = defineBlock<EmailContainerProps>({
             onChange={ (stackOnMobile) => update({ stackOnMobile }) }
           />
         ) }
+        { props.direction === "horizontal" && (props.stackOnMobile ?? true) && (
+          <Fields.ToggleField
+            label={ t.email.container.stackReverse }
+            description={ t.email.container.stackReverseHint }
+            value={ props.stackReverse ?? false }
+            onChange={ (stackReverse) => update({ stackReverse }) }
+          />
+        ) }
       </div>
       <Divider/>
       <SizeGroup value={ props.size } onChange={ (size) => update({ size }) }/>

@@ -3,6 +3,7 @@ import type { EmailRenderer } from "../../types.ts";
 import { responsiveStackingCss } from "../container/styles.ts";
 import { emailRootBodyStyles, emailRootContainerStyles, emailRootContentWidth, emailRootLang, type EmailRootProps } from "./styles.ts";
 import { msoOnly } from "../../mso.ts";
+import { deviceVisibilityCss } from "../../devices.ts";
 
 export const emailRootEmail: EmailRenderer<EmailRootProps> = (props, children, ctx) => {
     // The one place the output gets a <style>: the media query that stacks
@@ -10,7 +11,9 @@ export const emailRootEmail: EmailRenderer<EmailRootProps> = (props, children, c
     // document so it names exactly the gaps in use, and omitted entirely when
     // nothing stacks. Set through innerHTML — the CSS is ours, not the
     // author's, and React would otherwise entity-escape it.
-    const stacking = responsiveStackingCss(ctx.document.blocks);
+    const stacking = [responsiveStackingCss(ctx.document.blocks), deviceVisibilityCss(ctx.document.blocks)]
+        .filter(Boolean)
+        .join(" ");
     const fixed = props.contentWidthMode !== "full";
     const width = emailRootContentWidth(props);
     const title = typeof props.title === "string" ? props.title.trim() : "";

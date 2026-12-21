@@ -48,6 +48,14 @@ export interface EmailContainerProps {
      */
     stackOnMobile?: boolean;
     /**
+     * Horizontal + stacking only: stack the columns last-first, so the column
+     * on the right ends up on top (an image-right row that should lead with
+     * the image on a phone). The desktop order is untouched: the output
+     * writes the columns in reverse and lays the row out right-to-left
+     * (`dir="rtl"` on the row, `dir="ltr"` back on each column).
+     */
+    stackReverse?: boolean;
+    /**
      * Horizontal only: how the row sizes its columns (docs/06 §Rows).
      * "auto" is Figma's auto layout: each child's own width decides its
      * column (Fill shares what is left, Fixed/Percent take their size, Hug
@@ -158,15 +166,21 @@ export const stackGapClass = (gap: number): string => `mb-stack-gap-${Math.max(0
 export const stacksOnMobile = (props: EmailContainerProps): boolean =>
     props.direction === "horizontal" && props.stackOnMobile !== false;
 
+/** Does this container stack its columns last-first? */
+export const stacksReversed = (props: EmailContainerProps): boolean => stacksOnMobile(props) && props.stackReverse === true;
+
 /**
  * The class list for horizontal cell `index` of `count`: the stack marker,
- * plus the gap class on every cell but the last so the vertical spacing
- * survives the stack. `undefined` when the container keeps its columns.
+ * plus the gap class on every cell but the one that ends up at the bottom of
+ * the stack (the last, or the first when the stack is reversed), so the
+ * vertical spacing survives the stack. `undefined` when the container keeps
+ * its columns.
  */
 export const emailContainerCellClass = (props: EmailContainerProps, index: number, count: number): string | undefined => {
     if (!stacksOnMobile(props)) return undefined;
     const gap = props.layout?.gap ?? 0;
-    return gap > 0 && index < count - 1 ? `${STACK_CLASS} ${stackGapClass(gap)}` : STACK_CLASS;
+    const bottom = stacksReversed(props) ? index === 0 : index === count - 1;
+    return gap > 0 && !bottom ? `${STACK_CLASS} ${stackGapClass(gap)}` : STACK_CLASS;
 };
 
 /**

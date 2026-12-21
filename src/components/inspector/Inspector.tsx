@@ -115,7 +115,7 @@ export function Inspector({ className }: InspectorPanelProps) {
             { t.inspector.noSettings }
           </p>
         ) }
-        { !isRoot && features.visibility && (
+        { !isRoot && (features.visibility || features.deviceVisibility) && (
           <>
             { InspectorForm && <Divider/> }
             <VisibilityGroup key={ id } id={ id }/>

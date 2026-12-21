@@ -18,6 +18,7 @@ import type { BlockSpec } from "../core/types.ts";
 import { emailRootDefaults } from "./blocks/email-root/styles.ts";
 import { applyMso, elementEnd, escapeHtml } from "./mso.ts";
 import { applyLightOnly } from "./light-only.ts";
+import { wrapForDevices } from "./devices.ts";
 import { emailContainerDefaults } from "./blocks/container/styles.ts";
 import { emailTextDefaults } from "./blocks/text/styles.ts";
 import { emailButtonDefaults } from "./blocks/button/styles.ts";
@@ -56,6 +57,9 @@ export { withVerticalGap } from "./gap.ts";
 // Responsive stacking (docs/06 §Responsive output): what a custom root or
 // container renderer needs to keep the output stacking on phones.
 export { MOBILE_BREAKPOINT, STACK_CLASS, stackGapClass, responsiveStackingCss } from "./blocks/container/styles.ts";
+// Device visibility (docs/06 §Device visibility): the wrapper classes and the
+// media query a custom root renderer has to emit for them.
+export { HIDE_MOBILE_CLASS, SHOW_MOBILE_CLASS, deviceVisibilityCss, wrapForDevices } from "./devices.ts";
 // The URL allow-list the renderers apply to every href/src, for custom
 // renderers to apply to theirs.
 export { safeUrl } from "../core/safe-url.ts";
@@ -86,12 +90,15 @@ export {
     evaluateRule,
     hasVisibilityRules,
     isBlockVisible,
+    isVisibilityRestricted,
     isVisible,
     OPERATOR_LABELS,
     VALUE_OPERATORS,
+    visibilityDevices,
 } from "../core/visibility.ts";
 export type {
     BlockVisibility,
+    VisibilityDevices,
     MergeTagValues,
     VisibilityOperator,
     VisibilityRule,
@@ -401,12 +408,14 @@ export function buildEmailTree(
     }
     const ctx: EmailBlockContext = { document, location, siblingCount, availableWidth, childNodes };
 
-    if (compose) {
-        // Composed: the node's children are its SLOT children, spliced into
-        // the tree wherever the spec references them.
-        return markConditional(renderSpec(compose(props, ctx), children, ctx, resolve, 0, options), node, options);
-    }
-    return markConditional(renderer!(props, children, ctx), node, options);
+    // Composed: the node's children are its SLOT children, spliced into the
+    // tree wherever the spec references them.
+    const rendered = compose
+        ? renderSpec(compose(props, ctx), children, ctx, resolve, 0, options)
+        : renderer!(props, children, ctx);
+    // The device wrapper goes OUTSIDE the conditional marker, so an ESP
+    // adapter wraps the block's own markup and the wrapper stays intact.
+    return wrapForDevices(markConditional(rendered, node, options), node);
 }
 
 export interface RenderedEmail {

@@ -12,7 +12,7 @@ import { tintByCategory, tintCssVar } from "../palette/tints.ts";
 import { canDropAt } from "../../core/commands.ts";
 import type { BlockRegistry } from "../../core/registry.ts";
 import type { BlockId, BlockLocation, BuilderDocument } from "../../core/types.ts";
-import { hasVisibilityRules } from "../../core/visibility.ts";
+import { hasVisibilityRules, visibilityDevices } from "../../core/visibility.ts";
 import { isBuilderDrag, makeMoveBlockDrag } from "../../dnd/drag-data.ts";
 import { setChipDragPreview } from "../../dnd/preview.ts";
 import { dragBlockType, type DragLike, resolveCombineLocation } from "../../dnd/resolve.ts";
@@ -223,7 +223,8 @@ export function LayerRow({ id, depth, location }: LayerRowProps) {
         <span className="mat:min-w-0 mat:flex-1 mat:truncate mat:font-medium" style={ { color: labelColor } }>{ label }</span>
         { /* A block that only renders for some recipients looks identical to
              every other one on the canvas — the tree is where that reads. */ }
-        { features.visibility && hasVisibilityRules(node.visibility) && (
+        { ((features.visibility && hasVisibilityRules(node.visibility)) ||
+          (features.deviceVisibility && visibilityDevices(node.visibility) !== "all")) && (
           <IconFilter
             className="mat:size-3.5 mat:shrink-0"
             style={ { color: isSelected ? mutedColor : "var(--mat-builder-color-conditional-fg)" } }

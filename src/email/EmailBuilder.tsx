@@ -63,8 +63,13 @@ export function EmailBuilder(props: EmailBuilderProps) {
         topBarSlots,
         title = "Email builder",
         icon = IconMail,
+        features,
         ...shellProps
     } = props;
+
+    // Device visibility is on here because this entry's own renderer honours
+    // it (docs/06 §Device visibility); a host can still switch it off.
+    const resolvedFeatures = useMemo(() => ({ deviceVisibility: true, ...features }), [features]);
 
     const definitions = useMemo(() => mergeBlockDefinitions(emailBlocks, blocks), [blocks]);
 
@@ -104,6 +109,7 @@ export function EmailBuilder(props: EmailBuilderProps) {
     return (
         <BuilderShell
             {...shellProps}
+            features={resolvedFeatures}
             blocks={definitions}
             rootType={EMAIL_ROOT_TYPE}
             title={title}

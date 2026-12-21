@@ -1282,3 +1282,34 @@ describe("head and inbox metadata", () => {
         expect(html).not.toContain("onload");
     });
 });
+
+describe("device visibility (docs/06 §Device visibility)", () => {
+    function withDevices(devices: "desktop" | "mobile"): BuilderDocument {
+        let document = createDocument(registry, "email-root");
+        const containerId = document.blocks[document.rootId].children.main[0];
+        const inserted = insertBlock(document, { type: "text", at: { parentId: containerId, container: "content", index: 0 } }, registry);
+        document = setVisibility(inserted.document, {
+            id: inserted.blockId,
+            visibility: { mode: "always", match: "all", rules: [], devices },
+        });
+        return document;
+    }
+
+    it("ships no rule for a document that uses none", async () => {
+        const { html } = await renderEmail(createDocument(registry, "email-root"));
+        expect(html).not.toContain("mb-hide-mobile");
+        expect(html).not.toContain("mb-show-mobile");
+    });
+
+    it("hides a desktop-only block with the media query alone", async () => {
+        const { html } = await renderEmail(withDevices("desktop"));
+        expect(html).toMatch(/<div class="mb-hide-mobile">/);
+        expect(html).toMatch(/@media only screen and \(max-width: 600px\) \{ \.mb-hide-mobile \{ display: none !important/);
+    });
+
+    it("ships a mobile-only block hidden, reveals it in the query and keeps it from Outlook", async () => {
+        const { html } = await renderEmail(withDevices("mobile"));
+        expect(html).toMatch(/<!--\[if !mso\]><!--><div\s+class="mb-show-mobile"\s+style="display:none;max-height:0;overflow:hidden;mso-hide:all"/);
+        expect(html).toMatch(/\.mb-show-mobile \{ display: block !important/);
+    });
+});

@@ -358,6 +358,8 @@ Exported from **both** the root and `/email/render`, so a backend never imports 
 | `isVisible(visibility, values)` / `isBlockVisible(node, values)` | evaluate |
 | `evaluateRule(rule, values)` | one rule |
 | `hasVisibilityRules(visibility)` | does it carry rules that can hide it |
+| `visibilityDevices(visibility)` | the screens it shows on: `"all"`, `"desktop"` or `"mobile"` (`BlockVisibility.devices`, absent = all) |
+| `isVisibilityRestricted(visibility)` | rules or a device restriction: does the field say anything at all |
 | `describeVisibility(visibility, labelOf)` | one-line human summary |
 | `defaultVisibility()` | a fresh empty rule set |
 | `OPERATOR_LABELS`, `VALUE_OPERATORS` | the vocabulary, for your own UI |
@@ -382,6 +384,7 @@ From `/email/render` — see the [server-rendering guide](server-rendering.md).
 | `loadDocument`, `repairDocument`, `migrateDocument`, `validateDocument`, `DOCUMENT_VERSION` | the document functions ([Documents](#documents)) with the registry optional — validate before you render without importing the editor |
 | `applyConditionals(html, adapter, document)` | the post-render pass `renderEmail` runs for `conditionals` — for a host rendering the tree itself |
 | `responsiveStackingCss(blocks)` | the `<style>` body the root emits to stack horizontal containers on phones (docs/06 §Responsive output), for a custom root renderer |
+| `deviceVisibilityCss(blocks)`, `wrapForDevices(rendered, node)`, `HIDE_MOBILE_CLASS`, `SHOW_MOBILE_CLASS` | device visibility (docs/06 §Device visibility): the media query a custom root renderer emits, the wrapper the walk puts around a desktop-only or mobile-only block, and the two class names |
 | `MOBILE_BREAKPOINT`, `STACK_CLASS`, `stackGapClass(gap)` | the stacking vocabulary a custom container renderer reproduces |
 
 `RenderEmailOptions` = `BuildEmailTreeOptions` + `substituteTokens?` + `pretty?` (default `true`; `false` skips the prettifier, which can otherwise break a line inside a merge-tag token).

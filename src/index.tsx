@@ -29,13 +29,16 @@ export {
     evaluateRule,
     hasVisibilityRules,
     isBlockVisible,
+    isVisibilityRestricted,
     isVisible,
     OPERATOR_LABELS,
     VALUE_OPERATORS,
+    visibilityDevices,
 } from "./core/visibility.ts";
 export type {
     BlockVisibility,
     MergeTagValues,
+    VisibilityDevices,
     VisibilityOperator,
     VisibilityRule,
 } from "./core/visibility.ts";

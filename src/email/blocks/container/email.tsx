@@ -18,6 +18,7 @@ import {
     isAutoRow,
     isPlacedByParent,
     stacksOnMobile,
+    stacksReversed,
     type EmailContainerProps,
 } from "./styles.ts";
 
@@ -159,15 +160,25 @@ function hybridColumns(props: EmailContainerProps, kids: ReactElement[], ctx: Em
     const total = columns.reduce<number>((sum, width) => sum + (width ?? 0), 0);
     const ghostWidth = !auto ? inner : shrinks ? undefined : Math.min(inner, total);
 
+    // Reverse stacking: the columns are written last-first and the row laid
+    // out right-to-left, so the desktop reads the same and the stack starts
+    // with the last column. Each column turns the direction back for its text.
+    const reversed = stacksReversed(props);
+    const order = kids.map((_child, index) => index);
+    if (reversed) order.reverse();
+    const rtl = reversed ? ' dir="rtl"' : "";
+    const ltr = reversed ? ' dir="ltr"' : "";
+
     return (
         // Equal rows centre once wrapped (their columns keep the desktop width
         // there); auto rows keep their own alignment. On the desktop an equal
         // row fills exactly, so its wrapper alignment never shows.
-        <div style={{ fontSize: 0, textAlign: auto ? textAlign : "center" }}>
+        <div dir={reversed ? "rtl" : undefined} style={{ fontSize: 0, textAlign: auto ? textAlign : "center" }}>
             {msoOnly(
-                `<table role="presentation"${ghostWidth === undefined ? "" : ` width="${ghostWidth}"`} align="${align}" border="0" cellpadding="0" cellspacing="0"><tr>`,
+                `<table role="presentation"${rtl}${ghostWidth === undefined ? "" : ` width="${ghostWidth}"`} align="${align}" border="0" cellpadding="0" cellspacing="0"><tr>`,
             )}
-            {kids.map((child, index) => {
+            {order.map((index) => {
+                const child = kids[index];
                 const { left: paddingLeft, right: paddingRight } = halves(index);
                 const width = columns[index];
                 const cellStyle =
@@ -178,11 +189,12 @@ function hybridColumns(props: EmailContainerProps, kids: ReactElement[], ctx: Em
                     : { width: "100%", maxWidth: width };
                 return [
                     msoOnly(
-                        `<td${width === undefined ? "" : ` width="${width}"`} valign="${valign}" style="${escapeHtml(cellStyle)}">`,
+                        `<td${ltr}${width === undefined ? "" : ` width="${width}"`} valign="${valign}" style="${escapeHtml(cellStyle)}">`,
                         `open-${index}`,
                     ),
                     <div
                         key={`col-${index}`}
+                        dir={reversed ? "ltr" : undefined}
                         // A Hug column stays its own size on phones too: it keeps
                         // wrapping inline, rather than turning into a full-width block
                         className={width === undefined ? undefined : emailContainerCellClass(props, index, kids.length)}
