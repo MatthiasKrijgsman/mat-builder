@@ -38,6 +38,7 @@ const INTERNAL = new Set([
     "setName",
     "wrapBlock",
     "unwrapBlock",
+    "placeBeside",
     "getDropError",
     "createHistory",
     "recordHistory",

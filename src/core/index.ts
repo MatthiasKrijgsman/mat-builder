@@ -36,6 +36,8 @@ export {
     wrapBlock,
     unwrapBlock,
     findWrapperType,
+    findRowWrapper,
+    placeBeside,
     getUnwrapError,
     setDocument,
 } from "./commands.ts";

@@ -50,7 +50,7 @@ export function Inspector({ className }: InspectorPanelProps) {
   // Wrap: any block a registered wrapper takes. Unwrap: a wrapper block whose
   // parent takes its children (core/commands.ts).
   const canWrap = !isRoot && findWrapperType(document, registry, id) !== null;
-  const canUnwrap = !isRoot && definition?.wrapper === true && getUnwrapError(document, registry, id) === null;
+  const canUnwrap = !isRoot && Boolean(definition?.wrapper) && getUnwrapError(document, registry, id) === null;
   const Icon = definition?.icon;
   const tint = definition ? tintMap.get(definition.category ?? "Blocks") : undefined;
   const InspectorForm = definition?.inspector;

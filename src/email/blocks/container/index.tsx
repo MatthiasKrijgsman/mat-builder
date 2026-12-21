@@ -12,6 +12,7 @@ import {
   SpacingGroup,
 } from "../../../components/style-groups/index.ts";
 import { SIZE_BOX_CLASS, useLabels } from "../../../react/hooks.ts";
+import { defaultLayout, uniformSides } from "../../../style-props/index.ts";
 import { formatLabel, type BuilderLabels } from "../../../react/labels.ts";
 import {
   containerChildLayout,
@@ -42,8 +43,18 @@ export const containerBlock = defineBlock<EmailContainerProps>({
   icon: IconGrid3x3,
   category: "Layout",
   keywords: [ "section", "columns", "group", "wrapper", "row", "stack" ],
-  // "Wrap in container" (Cmd/Ctrl+G) frames the selection in one of these
-  wrapper: true,
+  // "Wrap in container" (Cmd/Ctrl+G) frames the selection in one of these, and
+  // a drop on a block's left or right edge makes a bare row of the two: no
+  // padding of its own, so wrapping does not move anything, and an auto row,
+  // so each block keeps the width it had.
+  wrapper: {
+    rowProps: {
+      direction: "horizontal",
+      columns: "auto",
+      spacing: { padding: uniformSides(0), margin: uniformSides(0) },
+      layout: { ...defaultLayout, gap: 16 },
+    },
+  },
   defaultProps: emailContainerDefaults,
   containers: [
     {

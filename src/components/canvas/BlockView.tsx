@@ -6,7 +6,7 @@ import {
     type Edge,
 } from "@atlaskit/pragmatic-drag-and-drop-hitbox/closest-edge";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { canDropAt } from "../../core/commands.ts";
+import { canDropAt, findRowWrapper } from "../../core/commands.ts";
 import { descendGroup, groupSelectionTarget, isDragReachable, type GroupContext } from "../../core/selection.ts";
 import { isDescendant } from "../../core/traversal.ts";
 import type { BlockId, BlockLocation, ContainerDef } from "../../core/types.ts";
@@ -120,8 +120,28 @@ export function BlockView({ id, location, layout = "vertical", group }: BlockVie
                     return canDropAt(document, registry, type, location, movingId);
                 },
                 getIsSticky: () => true, // hold selection across the gaps between blocks
-                getData: ({ input, element: el }) =>
-                    attachClosestEdge({ targetKind: "sibling", blockId: id }, { input, element: el, allowedEdges }),
+                getData: ({ input, element: el, source }) => {
+                    // Drop beside (docs/05): in a vertical container, the
+                    // block's left and right edges mean "next to me, in a new
+                    // row" — a narrow band, so before/after stays the default.
+                    if (layout === "vertical" && isBuilderDrag(source.data, instanceId)) {
+                        const rect = el.getBoundingClientRect();
+                        const side =
+                            rect.width < BESIDE_BAND * 4 ? null
+                            : input.clientX - rect.left < BESIDE_BAND ? "left"
+                            : rect.right - input.clientX < BESIDE_BAND ? "right"
+                            : null;
+                        const { document } = store.getState();
+                        const type = side ? dragBlockType(document, source.data) : null;
+                        if (side && type && findRowWrapper(document, registry, id, type)) {
+                            return attachClosestEdge(
+                                { targetKind: "sibling", blockId: id, beside: side },
+                                { input, element: el, allowedEdges: [side] },
+                            );
+                        }
+                    }
+                    return attachClosestEdge({ targetKind: "sibling", blockId: id }, { input, element: el, allowedEdges });
+                },
                 onDrag: ({ self, location }) => {
                     // Only the INNERMOST target receives the drop (the monitor
                     // takes dropTargets[0]). Every ancestor block is a sibling
@@ -266,6 +286,9 @@ export function BlockView({ id, location, layout = "vertical", group }: BlockVie
         </Wrapper>
     );
 }
+
+/** How close (px) to a block's left or right edge a drag means "beside it". */
+const BESIDE_BAND = 24;
 
 /** Tags that may only contain `<tr>` (or, for `tr`, only cells) — no overlay div. */
 const ROW_GROUP_TAGS = new Set(["tr", "tbody", "thead", "tfoot"]);

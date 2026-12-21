@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
     duplicateBlock,
+    findRowWrapper,
     findWrapperType,
     getUnwrapError,
     insertBlock,
+    placeBeside,
     setName,
     unwrapBlock,
     wrapBlock,
@@ -68,6 +70,39 @@ describe("wrapBlock / unwrapBlock", () => {
         const { document, textId } = build();
         expect(getUnwrapError(document, registry, document.rootId)).toMatch(/root/);
         expect(getUnwrapError(document, registry, textId)).toMatch(/single container/);
+    });
+});
+
+describe("drop beside (docs/05 §Drop beside)", () => {
+    it("wraps the target in a bare auto row and puts a new block on the chosen side", () => {
+        const { document, containerId, textId, buttonId } = build();
+        expect(findRowWrapper(document, registry, textId, "image")?.type).toBe("container");
+        const placed = placeBeside(document, { targetId: textId, side: "left", block: { spec: { type: "image" } } }, registry);
+        const row = placed.document.blocks[placed.wrapperId];
+        expect(placed.document.blocks[containerId].children.content).toEqual([placed.wrapperId, buttonId]);
+        expect(row.children.content).toEqual([placed.blockId, textId]);
+        expect(row.props.direction).toBe("horizontal");
+        expect(row.props.columns).toBe("auto");
+        expect((row.props.spacing as { padding: { top: number } }).padding.top).toBe(0);
+        expect(validateDocument(placed.document, registry)).toEqual([]);
+    });
+
+    it("moves an existing sibling next to the target", () => {
+        const { document, containerId, textId, buttonId } = build();
+        const placed = placeBeside(document, { targetId: textId, side: "right", block: { id: buttonId } }, registry);
+        expect(placed.document.blocks[containerId].children.content).toEqual([placed.wrapperId]);
+        expect(placed.document.blocks[placed.wrapperId].children.content).toEqual([textId, buttonId]);
+        expect(validateDocument(placed.document, registry)).toEqual([]);
+    });
+
+    it("refuses a block beside itself, beside its own descendant, or where no row fits", () => {
+        const { document, containerId, textId } = build();
+        expect(() => placeBeside(document, { targetId: textId, side: "left", block: { id: textId } }, registry)).toThrow();
+        expect(() => placeBeside(document, { targetId: textId, side: "left", block: { id: containerId } }, registry)).toThrow();
+        // Rows of a table are not laid side by side
+        const table = insertBlock(document, { type: "table", at: { parentId: containerId, container: "content", index: 0 } }, registry);
+        const rowId = table.document.blocks[table.blockId].children.rows[0];
+        expect(findRowWrapper(table.document, registry, rowId, "text")).toBeNull();
     });
 });
 

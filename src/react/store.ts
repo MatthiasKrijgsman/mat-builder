@@ -10,6 +10,7 @@ import {
     insertBlock,
     moveBlock,
     loadDocument,
+    placeBeside,
     recordHistory,
     redo,
     removeBlock,
@@ -131,6 +132,13 @@ export interface EditorActions {
     /** Dissolves the block into its children (they take its place) and selects
      * the first of them; false when refused */
     unwrapBlock(id: BlockId): boolean;
+    /**
+     * Drop beside: wraps `targetId` in a row and puts the dragged block — a
+     * new one (a type or a spec) or an existing one (`{ id }`) — on its left
+     * or right. One history entry; selects the landed block. Null when no
+     * wrapper can hold the two side by side.
+     */
+    placeBeside(block: string | NewBlockSpec | { id: BlockId }, targetId: BlockId, side: "left" | "right"): BlockId | null;
     /** Sets the author's name for a block; empty clears it. History-coalesced per block. */
     setName(id: BlockId, name: string): void;
     /** Load/replace as a user action: migrates, repairs (reporting through
@@ -411,6 +419,25 @@ export function createEditorStore(options: CreateEditorStoreOptions): EditorStor
                     commitDocument(unwrapBlock(state.document, { id }, registry), history);
                     select(first ?? parent);
                     return true;
+                },
+
+                placeBeside: (block, targetId, side) => {
+                    const state = get();
+                    const payload =
+                        typeof block === "string" ? { spec: { type: block } }
+                        : "id" in block ? { id: (block as { id: BlockId }).id }
+                        : { spec: block as NewBlockSpec };
+                    let result: { document: BuilderDocument; blockId: BlockId; wrapperId: BlockId };
+                    try {
+                        result = placeBeside(state.document, { targetId, side, block: payload }, registry);
+                    } catch {
+                        return null; // refused: nothing can hold the two side by side
+                    }
+                    const history = recordHistory(state.history, snapshot(), { timestamp: now() });
+                    commitDocument(result.document, history);
+                    set({ expanded: new Set([...get().expanded, result.wrapperId, result.blockId]) });
+                    select(result.blockId);
+                    return result.blockId;
                 },
 
                 setName: (id, name) => {

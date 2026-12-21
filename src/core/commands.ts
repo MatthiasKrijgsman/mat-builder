@@ -321,6 +321,73 @@ export function wrapBlock(
     return { document: next, blockId: rootId };
 }
 
+/**
+ * The wrapper a "drop beside" would create around `targetId` so a block of
+ * `draggedType` can sit next to it: the first registered wrapper that
+ * declares `rowProps`, may stand where the target stands, and takes both
+ * blocks. Null when there is none — the gesture is then not offered.
+ */
+export function findRowWrapper(
+    document: BuilderDocument,
+    registry: BlockRegistry,
+    targetId: BlockId,
+    draggedType: string,
+): { type: string; props: Record<string, unknown> } | null {
+    const target = document.blocks[targetId];
+    const location = findLocation(document, targetId);
+    if (!target || !location) return null;
+    for (const definition of registry.definitions) {
+        const rowProps = typeof definition.wrapper === "object" ? definition.wrapper.rowProps : undefined;
+        if (!rowProps) continue;
+        if (!containerTakes(document, registry, location.parentId, location.container, definition.type)) continue;
+        const container = wrapperContainerFor(document, registry, definition.type, target.type, location.parentId);
+        if (!container) continue;
+        const containerDef = definition.containers?.find((candidate) => candidate.name === container);
+        if (containerDef?.maxChildren !== undefined && containerDef.maxChildren < 2) continue;
+        if (!containerDef || !containerAccepts(containerDef, draggedType, { document, parentId: location.parentId, container })) continue;
+        return { type: definition.type, props: rowProps };
+    }
+    return null;
+}
+
+/**
+ * Drop beside: wraps `targetId` in a new row and places the dragged block —
+ * a new one from a spec, or an existing one moved — on its `side`. One
+ * command, so it is one history entry. Returns the landed block's id.
+ */
+export function placeBeside(
+    document: BuilderDocument,
+    payload: {
+        targetId: BlockId;
+        side: "left" | "right";
+        block: { spec: NewBlockSpec } | { id: BlockId };
+        wrapperId?: BlockId;
+    },
+    registry: BlockRegistry,
+): { document: BuilderDocument; blockId: BlockId; wrapperId: BlockId } {
+    const moving = "id" in payload.block ? payload.block.id : undefined;
+    const draggedType = moving !== undefined ? document.blocks[moving]?.type : (payload.block as { spec: NewBlockSpec }).spec.type;
+    if (!draggedType) throw new Error("placeBeside: the dragged block does not exist");
+    if (moving === payload.targetId) throw new Error("placeBeside: a block cannot be placed beside itself");
+    if (moving !== undefined && isDescendant(document, moving, payload.targetId)) {
+        throw new Error("placeBeside: cannot move a block beside one of its own descendants");
+    }
+    const wrapper = findRowWrapper(document, registry, payload.targetId, draggedType);
+    if (!wrapper) throw new Error("placeBeside: no wrapper can hold these two blocks side by side");
+
+    const wrapped = wrapBlock(document, { id: payload.targetId, type: wrapper.type, props: wrapper.props, wrapperId: payload.wrapperId }, registry);
+    const container = Object.keys(wrapped.document.blocks[wrapped.blockId].children).find((name) =>
+        wrapped.document.blocks[wrapped.blockId].children[name].includes(payload.targetId),
+    )!;
+    const at = { parentId: wrapped.blockId, container, index: payload.side === "left" ? 0 : 1 };
+    if (moving !== undefined) {
+        return { document: moveBlock(wrapped.document, { id: moving, to: at }, registry), blockId: moving, wrapperId: wrapped.blockId };
+    }
+    const { spec } = payload.block as { spec: NewBlockSpec };
+    const inserted = insertBlock(wrapped.document, { ...spec, at }, registry);
+    return { document: inserted.document, blockId: inserted.blockId, wrapperId: wrapped.blockId };
+}
+
 /** Why `id` cannot be unwrapped, or null when it can. */
 export function getUnwrapError(document: BuilderDocument, registry: BlockRegistry, id: BlockId): string | null {
     const node = document.blocks[id];

@@ -324,8 +324,13 @@ interface BlockDefinitionBase<P> {
      * The first registered wrapper whose container accepts the block — and
      * that the block's parent accepts — is used. A layout block (the email
      * preset's `container`) sets it.
+     *
+     * The object form additionally lets a DROP make one: `rowProps` are the
+     * props a wrapper is created with when a block is dropped on the left or
+     * right edge of another in a vertical container, putting the two side by
+     * side (docs/05 §Drop beside). Without `rowProps` that gesture is off.
      */
-    wrapper?: boolean;
+    wrapper?: boolean | { rowProps?: Record<string, unknown> };
     /**
      * Runs when a block of this type is created (insert / createDocument).
      * Patch the default props from drop context and/or self-populate children,
