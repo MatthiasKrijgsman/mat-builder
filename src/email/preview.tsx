@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Artboard } from "../components/canvas/Artboard.tsx";
 import { useBuilderContext } from "../react/context.ts";
 import { useBuilderState, useLabels } from "../react/hooks.ts";
 import type { EmailBlockOverride } from "./types.ts";
+import { emailHtmlBytes } from "./check.ts";
 
 /*
  * EmailPreview — see docs/06 §Preview mode. Shows the truth: the real
@@ -64,6 +65,13 @@ export interface EmailPreviewProps {
      * with the export automatically.
      */
     blocks?: readonly EmailBlockOverride[];
+    /**
+     * Called after each render with the exported HTML, the plain-text variant
+     * and the HTML's size in bytes — what a size warning or a "copy HTML"
+     * action needs (docs/06 §Checks). The HTML is the export itself, without
+     * the preview's own scrollbar styling.
+     */
+    onRender?: (rendered: { html: string; text: string; bytes: number }) => void;
 }
 
 export function EmailPreview({
@@ -72,7 +80,14 @@ export function EmailPreview({
     initialHeight = 720,
     debounceMs = 300,
     blocks,
+    onRender,
 }: EmailPreviewProps) {
+    // Latest callback without re-running the render effect when a host passes
+    // a fresh function each render
+    const onRenderRef = useRef(onRender);
+    useEffect(() => {
+        onRenderRef.current = onRender;
+    }, [onRender]);
     const { store, registry } = useBuilderContext();
     const document = useBuilderState((s) => s.document);
     const actions = useBuilderState((s) => s.actions);
@@ -125,6 +140,7 @@ export function EmailPreview({
                     if (cancelled) return;
                     setHtml(withPreviewScrollbar(result.html));
                     setError(null);
+                    onRenderRef.current?.({ html: result.html, text: result.text, bytes: emailHtmlBytes(result.html) });
                 })
                 .catch((reason: unknown) => {
                     if (!cancelled) setError(reason instanceof Error ? reason.message : String(reason));

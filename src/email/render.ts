@@ -57,6 +57,15 @@ export { withVerticalGap } from "./gap.ts";
 // Responsive stacking (docs/06 §Responsive output): what a custom root or
 // container renderer needs to keep the output stacking on phones.
 export { MOBILE_BREAKPOINT, STACK_CLASS, stackGapClass, responsiveStackingCss } from "./blocks/container/styles.ts";
+// Pre-send checks (docs/06 §Checks): content mistakes and Gmail's clipping limit.
+export {
+    checkEmailDocument,
+    EMAIL_CLIP_BYTES,
+    emailHtmlBytes,
+    emailSizeStatus,
+    type EmailCheckCode,
+    type EmailCheckIssue,
+} from "./check.ts";
 // Device visibility (docs/06 §Device visibility): the wrapper classes and the
 // media query a custom root renderer has to emit for them.
 export { HIDE_MOBILE_CLASS, SHOW_MOBILE_CLASS, deviceVisibilityCss, wrapForDevices } from "./devices.ts";

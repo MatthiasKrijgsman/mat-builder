@@ -210,6 +210,23 @@ export const DEFAULT_LABELS = {
     /** The email preset's own inspector and canvas strings. */
     email: {
         previewTitle: "Email preview",
+        checks: {
+            heading: "Checks",
+            /** `{size}` of `{limit}`, both already formatted ("42 KB") */
+            size: "{size} of {limit}",
+            sizeNear: "Close to the size where Gmail clips an email behind “View entire message”.",
+            sizeOver: "Over the size where Gmail clips an email behind “View entire message”. Shorten it or remove blocks.",
+            none: "Nothing to fix",
+            /** By `EmailCheckCode` */
+            issues: {
+                "image-missing-src": "An image has no source and will not be sent",
+                "image-missing-alt": "An image has no alt text",
+                "button-missing-link": "A button has no link",
+                "button-placeholder-link": "A button still links to example.com",
+                "button-missing-label": "A button has no label",
+                "missing-preview-text": "No preview text for the inbox",
+            } as Record<string, string>,
+        },
         container: {
             direction: "Direction",
             vertical: "Vertical",
@@ -238,7 +255,7 @@ export const DEFAULT_LABELS = {
             fitFill: "Stretch",
             placeholder: "Set an image URL in the inspector",
         },
-        divider: { thickness: "Thickness", color: "Color" },
+        divider: { thickness: "Thickness", color: "Color", style: "Style" },
         spacer: { height: "Height" },
         root: {
             contentWidth: "Content width",
