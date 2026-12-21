@@ -10,7 +10,7 @@ import {
     SizeGroup,
     SpacingGroup,
 } from "../../../components/style-groups/index.ts";
-import { emailImageDefaults, emailImageMarginPadding, emailImageStyles, type EmailImageProps } from "./styles.ts";
+import { emailImageDefaults, emailImageFit, emailImageMarginPadding, emailImageStyles, type EmailImageProps } from "./styles.ts";
 
 export const imageBlock = defineBlock<EmailImageProps>({
     type: "image",
@@ -19,6 +19,9 @@ export const imageBlock = defineBlock<EmailImageProps>({
     category: "Content",
     keywords: ["picture", "photo", "logo"],
     defaultProps: emailImageDefaults,
+    // New images crop to their box (Figma's default fill); stored ones without
+    // the prop keep the stretch they were built with (EmailImageProps.fit).
+    onCreate: () => ({ props: { fit: "cover" } }),
     getDisplayName: (props) => props.alt || undefined,
     editRender: function ImageEdit({ props }) {
         const t = useLabels();
@@ -65,6 +68,12 @@ export const imageBlock = defineBlock<EmailImageProps>({
                 />
                 <Fields.TextField label={t.email.image.altText} value={props.alt} onChange={(alt) => update({ alt })} />
                 <Fields.TextField label={t.email.image.link} value={props.href} onChange={(href) => update({ href })} />
+                <Fields.ImageField
+                    label={t.email.image.darkImage}
+                    description={t.email.image.darkImageHint}
+                    value={props.darkSrc}
+                    onChange={(darkSrc) => update({ darkSrc })}
+                />
             </div>
             <Divider />
             {/* No "full" height — for an <img> it degrades to auto, i.e. the same as hug */}
@@ -73,11 +82,26 @@ export const imageBlock = defineBlock<EmailImageProps>({
                 heightModes={["fixed", "hug"]}
                 value={props.size}
                 onChange={(size) => update({ size })}
-            />
+            >
+                {/* Only a box with both sides set can crop or letterbox */}
+                {props.size?.height === "fixed" && (
+                    <Fields.SegmentedField
+                        label={t.email.image.fit}
+                        value={emailImageFit(props)}
+                        options={[
+                            { label: t.email.image.fitCover, value: "cover" },
+                            { label: t.email.image.fitContain, value: "contain" },
+                            { label: t.email.image.fitFill, value: "fill" },
+                        ]}
+                        onChange={(fit) => update({ fit })}
+                    />
+                )}
+            </SizeGroup>
             <Divider />
             <LayoutGroup
                 label={t.email.image.alignment}
                 fields={["horizontal", "vertical"]}
+                self
                 value={props.layout}
                 onChange={(layout) => update({ layout })}
             />

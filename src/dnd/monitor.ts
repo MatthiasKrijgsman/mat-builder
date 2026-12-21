@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import type { BlockId } from "../core/types.ts";
 import type { BuilderContextValue } from "../react/context.ts";
 import { isBuilderDrag, isBuilderDropTarget } from "./drag-data.ts";
-import { dragBlockType, resolveDropLocation } from "./resolve.ts";
+import { dragBlockType, resolveDropBeside, resolveDropLocation } from "./resolve.ts";
 
 /*
  * The one DnD monitor per provider — see docs/05-drag-and-drop.md §4.
@@ -43,6 +43,22 @@ export function useDndMonitor(instance: BuilderContextValue): void {
                 if (!isBuilderDrag(data, instanceId)) return;
                 const target = location.current.dropTargets[0]; // innermost wins
                 if (!target || !isBuilderDropTarget(target.data)) return; // dropped nowhere → native cancel animation
+                const type = dragBlockType(document, data);
+                const label = (type && registry.getDefinition(type)?.label) ?? type ?? "Block";
+
+                // Drop beside: the target is wrapped in a row and the dragged
+                // block lands next to it (docs/05 §Drop beside)
+                const beside = resolveDropBeside(document, registry, target.data, data);
+                if (beside) {
+                    const landed = actions.placeBeside(
+                        data.kind === "new-block" ? (data.spec ?? data.blockType) : { id: data.blockId },
+                        beside.targetId,
+                        beside.side,
+                    );
+                    if (landed) announce(`${label} placed ${beside.side === "left" ? "left" : "right"} of the block, in a new row`);
+                    return;
+                }
+
                 const to = resolveDropLocation(document, registry, target.data, data);
                 if (!to) return;
 
@@ -56,8 +72,6 @@ export function useDndMonitor(instance: BuilderContextValue): void {
                 }
                 if (!landedId) return;
 
-                const type = dragBlockType(document, data);
-                const label = (type && registry.getDefinition(type)?.label) ?? type ?? "Block";
                 announce(`${label} ${data.kind === "new-block" ? "added" : "moved"}, position ${to.index + 1}`);
                 // Visual landing feedback is the lift spring-back + selected
                 // chrome/pill entrance (chrome.css + ChromeOverlay) — no flash

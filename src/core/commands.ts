@@ -208,6 +208,229 @@ export function setVisibility(
     });
 }
 
+/** Longest name a block may carry — a label, not a description. */
+export const BLOCK_NAME_MAX = 80;
+
+/**
+ * Sets the author's name for a block (`BlockNode.name`). Whitespace is
+ * trimmed and collapsed; an empty name clears the field, so the block goes
+ * back to its definition's label.
+ */
+export function setName(document: BuilderDocument, payload: { id: BlockId; name: string | undefined }): BuilderDocument {
+    if (!document.blocks[payload.id]) throw new Error(`setName: block "${payload.id}" does not exist`);
+    const name = (payload.name ?? "").replace(/\s+/g, " ").trim().slice(0, BLOCK_NAME_MAX);
+    return produce(document, (draft) => {
+        if (name) draft.blocks[payload.id].name = name;
+        else delete draft.blocks[payload.id].name;
+    });
+}
+
+/** Does `parentId`'s `container` take a `childType` child, by its accepts rule alone (no room check)? */
+function containerTakes(
+    document: BuilderDocument,
+    registry: BlockRegistry,
+    parentId: BlockId,
+    container: string,
+    childType: string,
+): boolean {
+    const parent = document.blocks[parentId];
+    if (!parent) return false;
+    const definition = registry.getDefinition(parent.type);
+    // An unknown parent type is tolerated, as in getDropError: its existing
+    // containers stay usable
+    if (!definition) return container in parent.children;
+    const containerDef = definition.containers?.find((candidate) => candidate.name === container);
+    return containerDef ? containerAccepts(containerDef, childType, { document, parentId, container }) : false;
+}
+
+/** The first container of a NEW `wrapperType` block that would take a `childType` child. */
+function wrapperContainerFor(
+    document: BuilderDocument,
+    registry: BlockRegistry,
+    wrapperType: string,
+    childType: string,
+    parentId: BlockId,
+): string | null {
+    for (const container of registry.getDefinition(wrapperType)?.containers ?? []) {
+        if (container.maxChildren !== undefined && container.maxChildren < 1) continue;
+        // The wrapper does not exist yet, so its accepts rule is asked with
+        // the place it is about to take as context
+        if (containerAccepts(container, childType, { document, parentId, container: container.name })) return container.name;
+    }
+    return null;
+}
+
+/**
+ * The wrapper type "Wrap in container" would use for `id`: the first
+ * registered `wrapper` definition that may stand where the block stands and
+ * whose container accepts the block. Null when nothing qualifies (the root,
+ * a block no wrapper takes, a parent that takes no wrapper).
+ */
+export function findWrapperType(document: BuilderDocument, registry: BlockRegistry, id: BlockId): string | null {
+    const node = document.blocks[id];
+    const location = findLocation(document, id);
+    if (!node || !location) return null;
+    for (const definition of registry.definitions) {
+        if (!definition.wrapper) continue;
+        // In place of the block, so the parent's room is not in question
+        if (!containerTakes(document, registry, location.parentId, location.container, definition.type)) continue;
+        if (wrapperContainerFor(document, registry, definition.type, node.type, location.parentId)) return definition.type;
+    }
+    return null;
+}
+
+/**
+ * Wraps a block: a new block of `type` takes its place, and the block moves
+ * inside it — Figma's "frame selection". The block keeps its id, so the
+ * selection and anything addressing it survive. The wrapper is created
+ * EMPTY (its type's `onCreate` children are not added): it exists to hold
+ * this block.
+ */
+export function wrapBlock(
+    document: BuilderDocument,
+    payload: { id: BlockId; type: string; props?: Record<string, unknown>; wrapperId?: BlockId },
+    registry: BlockRegistry,
+): { document: BuilderDocument; blockId: BlockId } {
+    const node = document.blocks[payload.id];
+    if (!node) throw new Error(`wrapBlock: block "${payload.id}" does not exist`);
+    const location = findLocation(document, payload.id);
+    if (!location) throw new Error("wrapBlock: the root block cannot be wrapped");
+    const definition = registry.getDefinition(payload.type);
+    if (!definition) throw new Error(`wrapBlock: unknown block type "${payload.type}"`);
+    if (!containerTakes(document, registry, location.parentId, location.container, payload.type)) {
+        throw new Error(`wrapBlock: the parent does not accept type "${payload.type}"`);
+    }
+    const container = wrapperContainerFor(document, registry, payload.type, node.type, location.parentId);
+    if (!container) throw new Error(`wrapBlock: "${payload.type}" has no container that accepts "${node.type}"`);
+
+    // Explicit empty child lists, so the type's own onCreate children stay out
+    const children = Object.fromEntries((definition.containers ?? []).map((def) => [def.name, [] as NewBlockSpec[]]));
+    const { rootId, nodes } = materializeBlock(
+        document,
+        registry,
+        { type: payload.type, props: payload.props, children },
+        location,
+        payload.wrapperId,
+    );
+
+    const next = produce(document, (draft) => {
+        for (const created of nodes) draft.blocks[created.id] = created;
+        draft.blocks[location.parentId].children[location.container][location.index] = rootId;
+        draft.blocks[rootId].children[container] = [payload.id];
+    });
+    return { document: next, blockId: rootId };
+}
+
+/**
+ * The wrapper a "drop beside" would create around `targetId` so a block of
+ * `draggedType` can sit next to it: the first registered wrapper that
+ * declares `rowProps`, may stand where the target stands, and takes both
+ * blocks. Null when there is none — the gesture is then not offered.
+ */
+export function findRowWrapper(
+    document: BuilderDocument,
+    registry: BlockRegistry,
+    targetId: BlockId,
+    draggedType: string,
+): { type: string; props: Record<string, unknown> } | null {
+    const target = document.blocks[targetId];
+    const location = findLocation(document, targetId);
+    if (!target || !location) return null;
+    for (const definition of registry.definitions) {
+        const rowProps = typeof definition.wrapper === "object" ? definition.wrapper.rowProps : undefined;
+        if (!rowProps) continue;
+        if (!containerTakes(document, registry, location.parentId, location.container, definition.type)) continue;
+        const container = wrapperContainerFor(document, registry, definition.type, target.type, location.parentId);
+        if (!container) continue;
+        const containerDef = definition.containers?.find((candidate) => candidate.name === container);
+        if (containerDef?.maxChildren !== undefined && containerDef.maxChildren < 2) continue;
+        if (!containerDef || !containerAccepts(containerDef, draggedType, { document, parentId: location.parentId, container })) continue;
+        return { type: definition.type, props: rowProps };
+    }
+    return null;
+}
+
+/**
+ * Drop beside: wraps `targetId` in a new row and places the dragged block —
+ * a new one from a spec, or an existing one moved — on its `side`. One
+ * command, so it is one history entry. Returns the landed block's id.
+ */
+export function placeBeside(
+    document: BuilderDocument,
+    payload: {
+        targetId: BlockId;
+        side: "left" | "right";
+        block: { spec: NewBlockSpec } | { id: BlockId };
+        wrapperId?: BlockId;
+    },
+    registry: BlockRegistry,
+): { document: BuilderDocument; blockId: BlockId; wrapperId: BlockId } {
+    const moving = "id" in payload.block ? payload.block.id : undefined;
+    const draggedType = moving !== undefined ? document.blocks[moving]?.type : (payload.block as { spec: NewBlockSpec }).spec.type;
+    if (!draggedType) throw new Error("placeBeside: the dragged block does not exist");
+    if (moving === payload.targetId) throw new Error("placeBeside: a block cannot be placed beside itself");
+    if (moving !== undefined && isDescendant(document, moving, payload.targetId)) {
+        throw new Error("placeBeside: cannot move a block beside one of its own descendants");
+    }
+    const wrapper = findRowWrapper(document, registry, payload.targetId, draggedType);
+    if (!wrapper) throw new Error("placeBeside: no wrapper can hold these two blocks side by side");
+
+    const wrapped = wrapBlock(document, { id: payload.targetId, type: wrapper.type, props: wrapper.props, wrapperId: payload.wrapperId }, registry);
+    const container = Object.keys(wrapped.document.blocks[wrapped.blockId].children).find((name) =>
+        wrapped.document.blocks[wrapped.blockId].children[name].includes(payload.targetId),
+    )!;
+    const at = { parentId: wrapped.blockId, container, index: payload.side === "left" ? 0 : 1 };
+    if (moving !== undefined) {
+        return { document: moveBlock(wrapped.document, { id: moving, to: at }, registry), blockId: moving, wrapperId: wrapped.blockId };
+    }
+    const { spec } = payload.block as { spec: NewBlockSpec };
+    const inserted = insertBlock(wrapped.document, { ...spec, at }, registry);
+    return { document: inserted.document, blockId: inserted.blockId, wrapperId: wrapped.blockId };
+}
+
+/** Why `id` cannot be unwrapped, or null when it can. */
+export function getUnwrapError(document: BuilderDocument, registry: BlockRegistry, id: BlockId): string | null {
+    const node = document.blocks[id];
+    if (!node) return `block "${id}" does not exist`;
+    const location = findLocation(document, id);
+    if (!location) return "the root block cannot be unwrapped";
+    const definition = registry.getDefinition(node.type);
+    if (definition?.canDelete === false) return `block type "${node.type}" cannot be removed`;
+    if (Object.keys(node.children).length !== 1) return "only a block with a single container can be unwrapped";
+    const childIds = Object.values(node.children).flat();
+    const parent = document.blocks[location.parentId];
+    const containerDef = registry.getDefinition(parent.type)?.containers?.find((candidate) => candidate.name === location.container);
+    const siblings = parent.children[location.container].length;
+    if (containerDef?.maxChildren !== undefined && siblings - 1 + childIds.length > containerDef.maxChildren) {
+        return "the parent container has no room for the children";
+    }
+    for (const childId of childIds) {
+        const child = document.blocks[childId];
+        if (child && !containerTakes(document, registry, location.parentId, location.container, child.type)) {
+            return `the parent does not accept "${child.type}"`;
+        }
+    }
+    return null;
+}
+
+/**
+ * Dissolves a block into its children: they take its place, in order, and
+ * the block itself is removed — Figma's "ungroup". Refused (throws) when the
+ * block has more than one container, cannot be deleted, or its parent will
+ * not take one of the children.
+ */
+export function unwrapBlock(document: BuilderDocument, payload: { id: BlockId }, registry: BlockRegistry): BuilderDocument {
+    const error = getUnwrapError(document, registry, payload.id);
+    if (error) throw new Error(`unwrapBlock: ${error}`);
+    const node = document.blocks[payload.id];
+    const location = findLocation(document, payload.id)!;
+    const childIds = Object.values(node.children).flat();
+    return produce(document, (draft) => {
+        draft.blocks[location.parentId].children[location.container].splice(location.index, 1, ...childIds);
+        delete draft.blocks[payload.id];
+    });
+}
+
 export function removeBlock(
     document: BuilderDocument,
     payload: { id: BlockId },
@@ -268,6 +491,7 @@ export function duplicateBlock(
                 // Rebuilt field by field rather than spread, so every node
                 // field has to be listed here — a copy keeps its conditions.
                 ...(source.visibility ? { visibility: structuredClone(source.visibility) } : undefined),
+                ...(source.name ? { name: source.name } : undefined),
             };
         }
         draft.blocks[at.parentId].children[at.container].splice(at.index, 0, cloneId(payload.id));

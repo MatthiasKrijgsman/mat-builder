@@ -34,7 +34,8 @@ interface BlockNode {
   type: string;                          // key into the block registry
   props: Record<string, unknown>;        // block-specific, shaped by the block's definition
   children: Record<string, BlockId[]>;   // container name → ordered child ids
-  visibility?: BlockVisibility;          // conditional rendering rules — see 06 §Conditional visibility
+  visibility?: BlockVisibility;          // conditional rules + device visibility — see 06 §Conditional visibility, §Device visibility
+  name?: string;                         // the author's own name for the block (layers tree, inspector, canvas tag)
 }
 
 interface BuilderDocument {
@@ -228,9 +229,13 @@ All mutations go through a small command layer — the only code allowed to touc
 | `setVisibility(id, visibility?)` | replaces the node's conditional rules (`undefined` clears); refuses the root; **history-coalesced** per block |
 | `removeBlock(id)` | removes subtree; selection falls back to parent |
 | `duplicateBlock(id)` | deep-clone subtree with fresh ids, insert after source |
+| `wrapBlock(id, type, props?)` | a new block of `type` takes the block's place and the block moves inside it (Figma's "frame selection"); the block keeps its id. The wrapper is created empty — its type's `onCreate` children are not added. `findWrapperType` picks the type: the first definition with `wrapper` set that the parent accepts and that accepts the block |
+| `unwrapBlock(id)` | dissolves a single-container block into its children, which take its place in order; `getUnwrapError` says why not (the root, more than one container, a parent that refuses a child, no room) |
+| `placeBeside({ targetId, side, block })` | drop beside (05): `wrapBlock` on the target with the wrapper's `rowProps`, then the dragged block inserted or moved to its left or right — one command, so one history entry |
+| `setName(id, name)` | sets `BlockNode.name` (trimmed, whitespace collapsed, capped at `BLOCK_NAME_MAX`); empty clears it; **history-coalesced** per block |
 | `loadDocument(doc)` | load/replace: outer shape check → `version` normalized → `migrate` → **`repairDocument`** → validation. Returns `{ document, issues }`; throws only when nothing can be rebuilt (not a document, newer version, missing/malformed root). `setDocument` is the same without the report |
 
-Implementation notes (src/core/commands.ts): `duplicateBlock` rebuilds nodes field by field rather than spreading them, so **every new BlockNode field has to be added there** or clones silently lose it (`visibility` was exactly this trap); commands that need definitions take the registry as a final argument; `insertBlock` and `duplicateBlock` return `{ document, blockId }` — callers (store, DnD) need the new id to select it. The shared drop-validity predicate `canDropAt(doc, registry, childType, at, movingId?)` (accepts + maxChildren + container-exists + root/canDrag/cycle rules) is what the DnD layer uses to gate drop targets before a command ever runs.
+Implementation notes (src/core/commands.ts): `duplicateBlock` rebuilds nodes field by field rather than spreading them, so **every new BlockNode field has to be added there** or clones silently lose it (`visibility` was exactly this trap; `name` is listed too) — and likewise in `repairDocument`, `materializeBlock` and `specFromSubtree`, the other three places a node is rebuilt; commands that need definitions take the registry as a final argument; `insertBlock` and `duplicateBlock` return `{ document, blockId }` — callers (store, DnD) need the new id to select it. The shared drop-validity predicate `canDropAt(doc, registry, childType, at, movingId?)` (accepts + maxChildren + container-exists + root/canDrag/cycle rules) is what the DnD layer uses to gate drop targets before a command ever runs.
 
 ### Undo/redo
 

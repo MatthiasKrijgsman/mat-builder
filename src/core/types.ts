@@ -26,6 +26,13 @@ export interface BlockNode {
      * so documents only carry it where the author set something.
      */
     visibility?: BlockVisibility;
+    /**
+     * The author's own name for this block — what the layers tree, the
+     * inspector header and the canvas name tag show in place of the
+     * definition's label. A node field for the same reason as `visibility`:
+     * every block has it, whatever its definition. Absent = unnamed.
+     */
+    name?: string;
 }
 
 export interface BuilderDocument {
@@ -178,6 +185,8 @@ export interface NewBlockSpec {
     /** Conditional visibility for the created node — a node field, not a prop,
      * so it has to be carried separately for a spec to round-trip a subtree. */
     visibility?: BlockVisibility;
+    /** The author's name for the created node (`BlockNode.name`) */
+    name?: string;
 }
 
 /**
@@ -308,6 +317,20 @@ interface BlockDefinitionBase<P> {
      * reachable only from the layers tree, and never draggable.
      */
     selectsAsGroup?: boolean;
+    /**
+     * This block can wrap another: "Wrap in container" (the inspector action,
+     * Cmd/Ctrl+G) creates one of these in the selected block's place and moves
+     * the block inside, and "Unwrap" dissolves one back into its children.
+     * The first registered wrapper whose container accepts the block — and
+     * that the block's parent accepts — is used. A layout block (the email
+     * preset's `container`) sets it.
+     *
+     * The object form additionally lets a DROP make one: `rowProps` are the
+     * props a wrapper is created with when a block is dropped on the left or
+     * right edge of another in a vertical container, putting the two side by
+     * side (docs/05 §Drop beside). Without `rowProps` that gesture is off.
+     */
+    wrapper?: boolean | { rowProps?: Record<string, unknown> };
     /**
      * Runs when a block of this type is created (insert / createDocument).
      * Patch the default props from drop context and/or self-populate children,

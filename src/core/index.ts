@@ -29,8 +29,16 @@ export {
     moveBlock,
     updateProps,
     setVisibility,
+    setName,
+    BLOCK_NAME_MAX,
     removeBlock,
     duplicateBlock,
+    wrapBlock,
+    unwrapBlock,
+    findWrapperType,
+    findRowWrapper,
+    placeBeside,
+    getUnwrapError,
     setDocument,
 } from "./commands.ts";
 export {
@@ -39,11 +47,13 @@ export {
     evaluateRule,
     hasVisibilityRules,
     isBlockVisible,
+    isVisibilityRestricted,
     isVisible,
     OPERATOR_LABELS,
     VALUE_OPERATORS,
+    visibilityDevices,
 } from "./visibility.ts";
-export type { BlockVisibility, MergeTagValues, VisibilityOperator, VisibilityRule } from "./visibility.ts";
+export type { BlockVisibility, MergeTagValues, VisibilityDevices, VisibilityOperator, VisibilityRule } from "./visibility.ts";
 export type { InsertBlockPayload } from "./commands.ts";
 export { createHistory, recordHistory, undo, redo, HISTORY_CAP, HISTORY_COALESCE_MS } from "./history.ts";
 export type { RecordHistoryOptions } from "./history.ts";

@@ -13,7 +13,9 @@ export {
     BLOCKQUOTE_STYLES,
     LINK_STYLES,
     CODE_FONT_FAMILY,
+    richTextThemeVars,
 } from "./styles.ts";
+export type { RichTextTheme } from "./styles.ts";
 export type {
     RichTextDocument,
     RichRootNode,

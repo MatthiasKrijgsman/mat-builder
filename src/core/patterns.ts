@@ -21,15 +21,25 @@ export function definePattern(pattern: BlockPattern): BlockPattern {
 }
 
 /**
- * The spec that would recreate `id`'s subtree — ids dropped, props, children
- * and visibility kept.
+ * The spec that would recreate `id`'s subtree — ids dropped; props, children,
+ * visibility and name kept.
  *
- * Nothing in the library calls this yet. It exists so that "select these
- * blocks → save as a pattern" (docs/07 §C5) is later a UI and storage job
- * rather than a redesign: the conversion is the part that would otherwise
- * have to be invented, and it is pure, so it is cheap to ship now and test.
+ * Copy/paste runs on it (react/clipboard.ts), and it is what makes "select
+ * these blocks → save as a pattern" (docs/07 §C5) a UI and storage job
+ * rather than a redesign.
  */
-export function specFromSubtree(document: BuilderDocument, id: BlockId): NewBlockSpec | null {
+export function specFromSubtree(
+    document: BuilderDocument,
+    id: BlockId,
+    /**
+     * `exact` lists EVERY container, empty ones included, so re-creating the
+     * spec reproduces the subtree as it is: an explicit (even empty) child
+     * list beats a block type's own `onCreate` children, which would
+     * otherwise refill a container the author had emptied. What copy/paste
+     * uses; a pattern leaves it off and lets new instances self-populate.
+     */
+    options: { exact?: boolean } = {},
+): NewBlockSpec | null {
     const node = document.blocks[id];
     if (!node) return null;
 
@@ -38,13 +48,14 @@ export function specFromSubtree(document: BuilderDocument, id: BlockId): NewBloc
         // Dangling ids are skipped rather than throwing: a pattern lifted from
         // a slightly corrupt document should still be usable.
         const specs = childIds
-            .map((childId) => specFromSubtree(document, childId))
+            .map((childId) => specFromSubtree(document, childId, options))
             .filter((spec): spec is NewBlockSpec => spec !== null);
-        if (specs.length > 0) children[container] = specs;
+        if (specs.length > 0 || options.exact) children[container] = specs;
     }
 
     const spec: NewBlockSpec = { type: node.type, props: structuredClone(node.props) };
     if (Object.keys(children).length > 0) spec.children = children;
     if (node.visibility) spec.visibility = structuredClone(node.visibility);
+    if (node.name) spec.name = node.name;
     return spec;
 }

@@ -18,6 +18,9 @@ import type { BlockSpec } from "../core/types.ts";
 import { emailRootDefaults } from "./blocks/email-root/styles.ts";
 import { applyMso, elementEnd, escapeHtml } from "./mso.ts";
 import { applyLightOnly } from "./light-only.ts";
+import { applyDarkColors, collectEmailColors, type EmailDarkColors } from "./dark-mode.ts";
+import type { EmailColorKind } from "./color-classes.ts";
+import { wrapForDevices } from "./devices.ts";
 import { emailContainerDefaults } from "./blocks/container/styles.ts";
 import { emailTextDefaults } from "./blocks/text/styles.ts";
 import { emailButtonDefaults } from "./blocks/button/styles.ts";
@@ -39,6 +42,20 @@ import { emailTableCellDefaults, emailTableDefaults, emailTableRowDefaults } fro
 export type { EmailRenderer, AnyEmailRenderer, EmailBlockOverride, EmailBlockContext, EmailChildNode } from "./types.ts";
 // The "keep light colors" pass renderEmail runs for a root with colorScheme "light".
 export { applyLightOnly } from "./light-only.ts";
+// "Custom dark colors" (docs/06 §Dark mode): the pass for colorScheme "custom",
+// the palette vocabulary an inspector or a backend builds one with, and the
+// preview's scheme pin.
+export {
+    applyDarkColors,
+    collectEmailColors,
+    darkColorFor,
+    suggestDarkColor,
+    forceColorScheme,
+    LIGHT_IMAGE_CLASS,
+    DARK_IMAGE_CLASS,
+    type EmailDarkColors,
+} from "./dark-mode.ts";
+export { colorKey, EMAIL_COLOR_KINDS, type EmailColorKind } from "./color-classes.ts";
 // Outlook-only markup (conditional comments), for custom renderers.
 export { msoOnly, hideFromMso, vmlGradientAngle } from "./mso.ts";
 // Available-width resolution, for a custom parent block that sizes its children.
@@ -55,7 +72,19 @@ export * from "./rich-text/index.ts";
 export { withVerticalGap } from "./gap.ts";
 // Responsive stacking (docs/06 §Responsive output): what a custom root or
 // container renderer needs to keep the output stacking on phones.
-export { MOBILE_BREAKPOINT, STACK_CLASS, stackGapClass, responsiveStackingCss } from "./blocks/container/styles.ts";
+export { MOBILE_BREAKPOINT, STACK_CLASS, STACK_PAD_CLASS, stackGapClass, responsiveStackingCss } from "./blocks/container/styles.ts";
+// Pre-send checks (docs/06 §Checks): content mistakes and Gmail's clipping limit.
+export {
+    checkEmailDocument,
+    EMAIL_CLIP_BYTES,
+    emailHtmlBytes,
+    emailSizeStatus,
+    type EmailCheckCode,
+    type EmailCheckIssue,
+} from "./check.ts";
+// Device visibility (docs/06 §Device visibility): the wrapper classes and the
+// media query a custom root renderer has to emit for them.
+export { HIDE_MOBILE_CLASS, SHOW_MOBILE_CLASS, deviceVisibilityCss, wrapForDevices } from "./devices.ts";
 // The URL allow-list the renderers apply to every href/src, for custom
 // renderers to apply to theirs.
 export { safeUrl } from "../core/safe-url.ts";
@@ -86,12 +115,15 @@ export {
     evaluateRule,
     hasVisibilityRules,
     isBlockVisible,
+    isVisibilityRestricted,
     isVisible,
     OPERATOR_LABELS,
     VALUE_OPERATORS,
+    visibilityDevices,
 } from "../core/visibility.ts";
 export type {
     BlockVisibility,
+    VisibilityDevices,
     MergeTagValues,
     VisibilityOperator,
     VisibilityRule,
@@ -401,12 +433,29 @@ export function buildEmailTree(
     }
     const ctx: EmailBlockContext = { document, location, siblingCount, availableWidth, childNodes };
 
-    if (compose) {
-        // Composed: the node's children are its SLOT children, spliced into
-        // the tree wherever the spec references them.
-        return markConditional(renderSpec(compose(props, ctx), children, ctx, resolve, 0, options), node, options);
-    }
-    return markConditional(renderer!(props, children, ctx), node, options);
+    // Composed: the node's children are its SLOT children, spliced into the
+    // tree wherever the spec references them.
+    const rendered = compose
+        ? renderSpec(compose(props, ctx), children, ctx, resolve, 0, options)
+        : renderer!(props, children, ctx);
+    // The device wrapper goes OUTSIDE the conditional marker, so an ESP
+    // adapter wraps the block's own markup and the wrapper stays intact.
+    return wrapForDevices(markConditional(rendered, node, options), node);
+}
+
+/**
+ * Every distinct color the document's export declares inline, per kind — the
+ * colors a "Custom dark colors" palette covers (docs/06 §Dark mode). Read off
+ * a real render, so it is exactly what `applyDarkColors` will find.
+ */
+export async function collectDocumentColors(
+    document: BuilderDocument,
+    options: BuildEmailTreeOptions = {},
+): Promise<Record<EmailColorKind, string[]>> {
+    const tree = buildEmailTree(document, document.rootId, null, options);
+    if (!tree) return { text: [], background: [], border: [] };
+    // Before the Outlook comments are expanded: VML keeps its own colors
+    return collectEmailColors(await render(tree));
 }
 
 export interface RenderedEmail {
@@ -496,6 +545,19 @@ export function sanitizeUrlAttributes(html: string): string {
     });
 }
 
+/*
+ * react-email opens the document with the XHTML 1.0 Transitional doctype,
+ * which puts a client that honours it (Apple Mail, a browser opening the
+ * file) in "limited quirks" mode. That mode differs from standards mode in
+ * one rule: a line whose text all sits in styled runs ignores its block's
+ * own line height. So a paragraph of 13px text is a few px shorter per line
+ * there than in the webmail clients — which drop the doctype and render in
+ * their own standards-mode page — and than on the canvas. `<!DOCTYPE html>`
+ * makes every client compute the same line boxes (measured on the samples:
+ * each section equal to the canvas to 0.1px, against up to 19px off before).
+ */
+const standardsDoctype = (html: string): string => html.replace(/^\s*<!DOCTYPE[^>]*>/i, "<!DOCTYPE html>");
+
 /**
  * Renders a document to email HTML and its plain-text variant.
  *
@@ -513,7 +575,7 @@ export async function renderEmail(
         const rootType = document.blocks[document.rootId]?.type ?? "(missing root)";
         throw new Error(`renderEmail: no email renderer for root block type "${rootType}"`);
     }
-    const rendered = await render(tree);
+    const rendered = standardsDoctype(await render(tree));
     const prettified = options.pretty === false ? rendered : await pretty(rendered);
     const text = await render(tree, { plainText: true });
     const values = options.substituteTokens ? (options.values ?? {}) : null;
@@ -521,9 +583,14 @@ export async function renderEmail(
     // and the URL pass below reach the markup inside them too.
     // "Keep light colors" (./light-only.ts) runs first, while the Outlook
     // markup is still encoded in its markers and so left alone.
-    const root = document.blocks[document.rootId]?.props as { colorScheme?: string } | undefined;
-    // On unless the root opts out: absent reads as the default, "light"
-    const outlook = applyMso(root?.colorScheme === "auto" ? prettified : applyLightOnly(prettified));
+    const root = document.blocks[document.rootId]?.props as { colorScheme?: string; darkColors?: EmailDarkColors } | undefined;
+    // Absent reads as the default, "light": keep the design. "custom" ships
+    // the author's dark version (./dark-mode.ts); "auto" leaves it to the client.
+    const schemed =
+        root?.colorScheme === "auto" ? prettified
+        : root?.colorScheme === "custom" ? applyDarkColors(prettified, root.darkColors)
+        : applyLightOnly(prettified);
+    const outlook = applyMso(schemed);
     const personalized = sanitizeUrlAttributes(values ? substitute(outlook, values, true) : outlook);
     // Conditionals wrap LAST: after prettifying, because the adapter's syntax
     // is not HTML and must not go through an HTML parser; after substitution

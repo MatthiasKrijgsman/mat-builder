@@ -7,7 +7,13 @@ import type { CSSProperties } from "react";
  * the email render via table-safe gap wrappers (src/email/gap.ts).
  */
 
-export type HorizontalAlign = "start" | "center" | "end" | "stretch";
+/**
+ * "auto" is for a block that aligns ITSELF (an image, a button): it follows
+ * its parent container's alignment — the parent resolves it before the block
+ * renders, and unresolved it reads as start. "stretch" is kept for stored
+ * documents only: it has no email equivalent and reads as start.
+ */
+export type HorizontalAlign = "auto" | "start" | "center" | "end" | "stretch";
 export type VerticalAlign = "start" | "middle" | "end" | "stretch";
 
 export interface LayoutValue {
@@ -22,7 +28,7 @@ export const defaultLayout: LayoutValue = {
     gap: 0,
 };
 
-/** Email-safe textAlign; "stretch" has no textAlign equivalent → left. */
+/** Email-safe textAlign; "stretch" and an unresolved "auto" have no textAlign equivalent → left. */
 export const horizontalToTextAlign = (h: HorizontalAlign): "left" | "center" | "right" =>
     h === "center" ? "center" : h === "end" ? "right" : "left";
 

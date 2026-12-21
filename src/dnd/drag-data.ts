@@ -56,6 +56,12 @@ export function isBuilderDrag(data: Record<string | symbol, unknown>, instanceId
 export interface SiblingTargetData {
     targetKind: "sibling";
     blockId: BlockId;
+    /**
+     * Set when the pointer is on the block's left or right edge in a vertical
+     * container: the drop wraps this block in a row and puts the dragged
+     * block on that side (docs/05 §Drop beside) instead of before/after it.
+     */
+    beside?: "left" | "right";
     [key: string | symbol]: unknown;
 }
 

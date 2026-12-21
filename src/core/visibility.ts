@@ -54,6 +54,14 @@ export interface VisibilityRule {
     value?: string;
 }
 
+/**
+ * Which screens a block shows on. "desktop" hides it below the output's
+ * mobile breakpoint, "mobile" shows it only there. Unlike the rules this is
+ * not decided at render time: the output carries both variants and a media
+ * query picks (docs/06 §Device visibility), so it needs no merge-tag values.
+ */
+export type VisibilityDevices = "all" | "desktop" | "mobile";
+
 export interface BlockVisibility {
     /**
      * `"always"` keeps the block unconditional while PRESERVING `rules`, so
@@ -65,6 +73,18 @@ export interface BlockVisibility {
     /** How the rules combine: every rule (AND) or any rule (OR) */
     match: "all" | "any";
     rules: VisibilityRule[];
+    /** Absent = every screen. Independent of `mode`: a block can be mobile-only AND conditional. */
+    devices?: VisibilityDevices;
+}
+
+/** The screens a block shows on — anything unrecognised reads as "all". */
+export function visibilityDevices(visibility: BlockVisibility | undefined): VisibilityDevices {
+    return visibility?.devices === "desktop" || visibility?.devices === "mobile" ? visibility.devices : "all";
+}
+
+/** Whether the field says anything at all — when not, a document does not carry it. */
+export function isVisibilityRestricted(visibility: BlockVisibility | undefined): boolean {
+    return hasVisibilityRules(visibility) || visibilityDevices(visibility) !== "all";
 }
 
 export const defaultVisibility = (): BlockVisibility => ({ mode: "rules", match: "all", rules: [] });
@@ -137,12 +157,18 @@ export function describeVisibility(
     /** The wording, for a host that translates the editor (react/labels.ts); English by default. */
     phrasing: VisibilityPhrasing = DEFAULT_PHRASING,
 ): string {
-    if (!hasVisibilityRules(visibility)) return "";
+    const devices = visibilityDevices(visibility);
+    const device =
+        devices === "desktop" ? (phrasing.desktopOnly ?? DEFAULT_PHRASING.desktopOnly!)
+        : devices === "mobile" ? (phrasing.mobileOnly ?? DEFAULT_PHRASING.mobileOnly!)
+        : "";
+    if (!hasVisibilityRules(visibility)) return device;
     const parts = visibility!.rules.map((rule) => {
         const phrase = `${labelOf(rule.token)} ${phrasing.operators[rule.operator] ?? rule.operator}`;
         return VALUE_OPERATORS.has(rule.operator) ? `${phrase} “${rule.value ?? ""}”` : phrase;
     });
-    return phrasing.shownWhen.replace("{rules}", parts.join(visibility!.match === "any" ? phrasing.or : phrasing.and));
+    const rules = phrasing.shownWhen.replace("{rules}", parts.join(visibility!.match === "any" ? phrasing.or : phrasing.and));
+    return device ? `${device} · ${rules}` : rules;
 }
 
 /** The words `describeVisibility` puts around a rule set. */
@@ -153,6 +179,9 @@ export interface VisibilityPhrasing {
     /** Joiners, spaces included */
     and: string;
     or: string;
+    /** Device restrictions; English when omitted */
+    desktopOnly?: string;
+    mobileOnly?: string;
 }
 
 const DEFAULT_PHRASING: VisibilityPhrasing = {
@@ -160,4 +189,6 @@ const DEFAULT_PHRASING: VisibilityPhrasing = {
     shownWhen: "Shown when {rules}",
     and: " and ",
     or: " or ",
+    desktopOnly: "Desktop only",
+    mobileOnly: "Mobile only",
 };

@@ -11,6 +11,7 @@ import {
     defaultSize,
     effectsToCss,
     layoutToCss,
+    normalizeBorderWidth,
     sizeToCss,
     spacingToCss,
     uniformSides,
@@ -23,6 +24,7 @@ import {
     type SpacingValue,
     type VerticalAlign,
 } from "../../../style-props/index.ts";
+import { EMAIL_SELF_ALIGNED_TYPES, parentPlacement, resolveSelfAlign, type Placement } from "../../align.ts";
 
 /*
  * Container — the single Figma-style layout block (replaces the old
@@ -46,6 +48,14 @@ export interface EmailContainerProps {
      */
     stackOnMobile?: boolean;
     /**
+     * Horizontal + stacking only: stack the columns last-first, so the column
+     * on the right ends up on top (an image-right row that should lead with
+     * the image on a phone). The desktop order is untouched: the output
+     * writes the columns in reverse and lays the row out right-to-left
+     * (`dir="rtl"` on the row, `dir="ltr"` back on each column).
+     */
+    stackReverse?: boolean;
+    /**
      * Horizontal only: how the row sizes its columns (docs/06 §Rows).
      * "auto" is Figma's auto layout: each child's own width decides its
      * column (Fill shares what is left, Fixed/Percent take their size, Hug
@@ -55,6 +65,14 @@ export interface EmailContainerProps {
      * option existed; new containers are created with "auto" (onCreate).
      */
     columns?: RowColumns;
+    /**
+     * Figma's "Clip content": children are cut off at the container's edge —
+     * what makes a picture flush with a rounded card follow the card's
+     * corners. Off unless set. Best effort in the output: `overflow: hidden`
+     * is honoured by Apple Mail, Gmail, Outlook.com and Yahoo on the web, and
+     * ignored by Outlook on Windows (which has no rounded corners to clip to).
+     */
+    clip?: boolean;
     size: SizeValue;
     background: BackgroundValue;
     border: BorderValue;
@@ -79,16 +97,49 @@ export const emailContainerDefaults: EmailContainerProps = {
 export const emailContainerStyles = (props: EmailContainerProps): CSSProperties => ({
     // Margins subtract from a "full" width instead of overflowing the parent
     ...sizeToCss(props.size, props.spacing?.margin),
+    // A fixed width is a design-width figure: on a narrower screen (a phone)
+    // the box shrinks with its parent instead of overflowing it
+    ...(props.size?.width === "fixed" ? { maxWidth: "100%" } : {}),
     ...backgroundToCss(props.background),
     ...borderToCss(props.border),
     ...spacingToCss(props.spacing),
     ...effectsToCss(props.effects),
     ...layoutToCss(props.layout),
+    ...(props.clip ? { overflow: "hidden" } : {}),
 });
 
-/** Fixed height (px) when set — lands on the cell (td) so vertical-align has a box to act in. */
+/**
+ * Output only: the content cell repeats the corner radius and the clip. A
+ * table does not reliably clip its cells to its own rounded corners, a cell
+ * clips its content.
+ */
+export const emailContainerClipCellStyles = (props: EmailContainerProps): CSSProperties => {
+    if (!props.clip) return {};
+    const { borderRadius } = borderToCss(props.border);
+    return { ...(borderRadius ? { borderRadius } : {}), overflow: "hidden" };
+};
+
+/** Fixed height (px) of the container's whole box, when set. */
 export const containerFixedHeight = (props: EmailContainerProps): number | undefined =>
-    props.size?.height === "fixed" ? props.size.heightPx : undefined;
+    props.size?.height === "fixed" ? cssNumber(props.size.heightPx, defaultSize.heightPx) : undefined;
+
+/**
+ * The height (px) the container's CONTENT cell gets when the height is fixed:
+ * the box less its vertical padding and border. The canvas frame is a
+ * border-box, so the fixed height is the whole box there; in the output the
+ * padding sits on the outer cell and this lands on the inner one — handing
+ * it the full height would grow the box by the padding.
+ */
+export const containerContentHeight = (props: EmailContainerProps): number | undefined => {
+    const height = containerFixedHeight(props);
+    if (height === undefined) return undefined;
+    const padding = props.spacing?.padding;
+    const border = normalizeBorderWidth(props.border?.width);
+    return Math.max(
+        0,
+        height - cssNumber(padding?.top) - cssNumber(padding?.bottom) - cssNumber(border.top) - cssNumber(border.bottom),
+    );
+};
 
 /*
  * Responsive stacking (docs/06 §Responsive output).
@@ -108,6 +159,13 @@ export const containerFixedHeight = (props: EmailContainerProps): number | undef
 export const MOBILE_BREAKPOINT = 600;
 /** Class on every cell of a container that stacks. */
 export const STACK_CLASS = "mb-stack";
+/**
+ * Class on the element inside a stacking cell that carries the row's half-gaps
+ * as side padding — zeroed once stacked. The gap is NOT on the sized cell
+ * itself: that would need `box-sizing: border-box` to stay inside the cell's
+ * width, which Yahoo and AOL strip, and the columns would wrap there.
+ */
+export const STACK_PAD_CLASS = "mb-stack-pad";
 /** Class carrying the row gap as bottom padding once stacked — one per gap value in use. */
 export const stackGapClass = (gap: number): string => `mb-stack-gap-${Math.max(0, Math.round(gap))}`;
 
@@ -115,15 +173,21 @@ export const stackGapClass = (gap: number): string => `mb-stack-gap-${Math.max(0
 export const stacksOnMobile = (props: EmailContainerProps): boolean =>
     props.direction === "horizontal" && props.stackOnMobile !== false;
 
+/** Does this container stack its columns last-first? */
+export const stacksReversed = (props: EmailContainerProps): boolean => stacksOnMobile(props) && props.stackReverse === true;
+
 /**
  * The class list for horizontal cell `index` of `count`: the stack marker,
- * plus the gap class on every cell but the last so the vertical spacing
- * survives the stack. `undefined` when the container keeps its columns.
+ * plus the gap class on every cell but the one that ends up at the bottom of
+ * the stack (the last, or the first when the stack is reversed), so the
+ * vertical spacing survives the stack. `undefined` when the container keeps
+ * its columns.
  */
 export const emailContainerCellClass = (props: EmailContainerProps, index: number, count: number): string | undefined => {
     if (!stacksOnMobile(props)) return undefined;
     const gap = props.layout?.gap ?? 0;
-    return gap > 0 && index < count - 1 ? `${STACK_CLASS} ${stackGapClass(gap)}` : STACK_CLASS;
+    const bottom = stacksReversed(props) ? index === 0 : index === count - 1;
+    return gap > 0 && !bottom ? `${STACK_CLASS} ${stackGapClass(gap)}` : STACK_CLASS;
 };
 
 /**
@@ -153,6 +217,7 @@ export function responsiveStackingCss(blocks: Record<string, { type: string; pro
     return (
         `@media only screen and (max-width: ${MOBILE_BREAKPOINT}px) {` +
         ` .${STACK_CLASS} { display: block !important; width: 100% !important; max-width: 100% !important; padding-left: 0 !important; padding-right: 0 !important; }` +
+        (gaps.size > 0 ? ` .${STACK_PAD_CLASS} { padding-left: 0 !important; padding-right: 0 !important; }` : "") +
         `${gapRules} }`
     );
 }
@@ -166,7 +231,7 @@ export const emailContainerCellStyles = (
     const gap = props.layout?.gap ?? 0;
     return {
         width: `${(100 / count).toFixed(2)}%`,
-        height: containerFixedHeight(props),
+        height: containerContentHeight(props),
         verticalAlign: verticalToVerticalAlign(props.layout?.vertical ?? "start"),
         paddingLeft: index > 0 ? gap / 2 : 0,
         paddingRight: index < count - 1 ? gap / 2 : 0,
@@ -180,6 +245,12 @@ const VERTICAL_TO_FLEX: Record<VerticalAlign, CSSProperties["justifyContent"]> =
     end: "flex-end",
     // "stretch" has no email equivalent (degrades to top) — same on the canvas
     stretch: "flex-start",
+};
+
+const PLACEMENT_TO_FLEX: Record<Placement, "flex-start" | "center" | "flex-end"> = {
+    start: "flex-start",
+    center: "center",
+    end: "flex-end",
 };
 
 /**
@@ -198,8 +269,10 @@ export const emailContainerEditStyles = (props: EmailContainerProps): CSSPropert
 export const emailContainerSlotStyles = (props: EmailContainerProps): CSSProperties | undefined =>
     props.direction === "horizontal"
         ? {
-              alignItems: props.layout?.vertical === "stretch" ? "stretch" : VERTICAL_TO_FLEX[props.layout?.vertical ?? "start"],
-              ...(isAutoRow(props) ? { justifyContent: HORIZONTAL_TO_JUSTIFY[props.layout?.horizontal ?? "start"] ?? "flex-start" } : {}),
+              // (No "stretch": the output cannot make columns equally tall, so
+              // the canvas does not pretend to.)
+              alignItems: VERTICAL_TO_FLEX[props.layout?.vertical ?? "start"] ?? "flex-start",
+              ...(isAutoRow(props) ? { justifyContent: PLACEMENT_TO_FLEX[parentPlacement("container", props as unknown as Record<string, unknown>)] } : {}),
           }
         : undefined;
 
@@ -270,40 +343,58 @@ export function autoRowColumns(
     return widths.map((width) => (width === undefined ? undefined : Math.floor(width * scale)));
 }
 
-const HORIZONTAL_TO_JUSTIFY: Record<string, CSSProperties["justifyContent"]> = {
-    start: "flex-start",
-    center: "center",
-    end: "flex-end",
-};
+/**
+ * Is this child placed by its parent's alignment wrapper? True for a child
+ * narrower than its parent (Fixed, Percent or Hug) that does not draw its
+ * own alignment (docs/06 §Alignment). A Fill child has nowhere to go.
+ */
+export const isPlacedByParent = (childType: string, childProps: Record<string, unknown> | undefined): boolean =>
+    !EMAIL_SELF_ALIGNED_TYPES.includes(childType) && columnClaim(childProps).kind !== "fill";
 
 /**
- * Canvas: the flex item style of a child in a horizontal row — the equal
- * split for "equal" rows, the child's own claim for "auto" rows — plus,
- * for a Percent child of an auto row, the props it renders with: its
- * percentage sizes the COLUMN, and the block fills that column (without
- * this the percentage would apply twice). The output walk makes the same
- * substitution (`rowChildProps`).
+ * Canvas: how a child sits in a container (`ContainerDef.getChildLayout`).
+ *
+ * - An auto row: the child's own width claims its column (its flex item
+ *   style), and a Percent child fills that column instead of taking the
+ *   percentage a second time.
+ * - A stack, or an equal row's cell: a child narrower than its parent is
+ *   placed by the parent's horizontal alignment — the wrapper becomes a flex
+ *   column whose cross-axis alignment does the placing (and lets a Hug child
+ *   shrink to its content, as a table does in the output).
+ *
+ * Either way a self-aligned child (image, button) set to "auto" renders with
+ * the parent's alignment. The output walk makes the same substitutions
+ * (`containerChildProps`) and wraps the same children (container/email.tsx).
  */
-export function rowChildLayout(
+export function containerChildLayout(
     parent: EmailContainerProps,
     childProps: Record<string, unknown>,
+    childType: string,
 ): { style?: CSSProperties; props?: Record<string, unknown> } | undefined {
-    if (!isAutoRow(parent)) return undefined;
-    const claim = columnClaim(childProps);
-    switch (claim.kind) {
-        case "fill":
-            return { style: { flex: "1 1 0%", minWidth: 0 } };
-        case "fixed":
-            return { style: { flex: "0 1 auto", minWidth: 0 } };
-        case "percent":
-            return { style: { flex: `0 1 ${claim.pct}%`, minWidth: 0 }, props: rowChildProps(parent, childProps) };
-        case "hug":
-            return { style: { flex: "0 1 auto", minWidth: 0 } };
+    const resolved = containerChildProps(parent, childProps);
+    const props = resolved === childProps ? undefined : resolved;
+    if (isAutoRow(parent)) {
+        const claim = columnClaim(childProps);
+        const style: CSSProperties =
+            claim.kind === "fill" ? { flex: "1 1 0%", minWidth: 0 }
+            : claim.kind === "percent" ? { flex: `0 1 ${claim.pct}%`, minWidth: 0 }
+            : { flex: "0 1 auto", minWidth: 0 };
+        return { style, props };
     }
+    if (isPlacedByParent(childType, childProps)) {
+        const placement = parentPlacement("container", parent as unknown as Record<string, unknown>);
+        return { style: { display: "flex", flexDirection: "column", alignItems: PLACEMENT_TO_FLEX[placement] }, props };
+    }
+    return props ? { props } : undefined;
 }
 
-/** The props a child renders with inside `parent` — a Percent child of an auto row fills its column. */
-export function rowChildProps(parent: EmailContainerProps, childProps: Record<string, unknown>): Record<string, unknown> {
-    if (!isAutoRow(parent) || columnClaim(childProps).kind !== "percent") return childProps;
-    return { ...childProps, size: { ...(childProps.size as SizeValue), width: "full" } };
+/**
+ * The props a child renders with inside `parent`: a Percent child of an auto
+ * row fills its column (the percentage sized the COLUMN), and a self-aligned
+ * child set to "auto" takes the container's alignment.
+ */
+export function containerChildProps(parent: EmailContainerProps, childProps: Record<string, unknown>): Record<string, unknown> {
+    const aligned = resolveSelfAlign("container", parent as unknown as Record<string, unknown>, childProps);
+    if (!isAutoRow(parent) || columnClaim(childProps).kind !== "percent") return aligned;
+    return { ...aligned, size: { ...(aligned.size as SizeValue), width: "full" } };
 }

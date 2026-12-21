@@ -2,8 +2,8 @@ import { IconSeparator } from "@tabler/icons-react";
 import { Divider } from "@matthiaskrijgsman/mat-ui";
 import { defineBlock } from "../../../core/define-block.ts";
 import * as Fields from "../../../components/fields/index.ts";
-import { SpacingGroup } from "../../../components/style-groups/index.ts";
-import { useLabels } from "../../../react/hooks.ts";
+import { SizeGroup, SpacingGroup } from "../../../components/style-groups/index.ts";
+import { SIZE_BOX_CLASS, useLabels } from "../../../react/hooks.ts";
 import { emailDividerDefaults, emailDividerStyles, type EmailDividerProps } from "./styles.ts";
 
 export const dividerBlock = defineBlock<EmailDividerProps>({
@@ -13,7 +13,8 @@ export const dividerBlock = defineBlock<EmailDividerProps>({
     category: "Content",
     keywords: ["line", "rule", "hr", "separator"],
     defaultProps: emailDividerDefaults,
-    editRender: ({ props }) => <hr style={emailDividerStyles(props)} />,
+    // SIZE_BOX_CLASS: the rule itself is what the width field measures
+    editRender: ({ props }) => <hr className={SIZE_BOX_CLASS} style={emailDividerStyles(props)} />,
     inspector: function DividerInspector({ props, update }) {
         const t = useLabels();
         return (
@@ -27,7 +28,22 @@ export const dividerBlock = defineBlock<EmailDividerProps>({
                     max={8}
                     onChange={(thickness) => update({ thickness })}
                 />
+                <Fields.SelectField
+                    label={t.email.divider.style}
+                    value={props.lineStyle ?? "solid"}
+                    options={["solid", "dashed", "dotted"]}
+                    onChange={(lineStyle) => update({ lineStyle: lineStyle as EmailDividerProps["lineStyle"] })}
+                />
             </div>
+            <Divider />
+            {/* No Hug: a line has no content to hug. A shorter rule is placed
+                by its container's horizontal alignment. */}
+            <SizeGroup
+                fields={["width"]}
+                widthModes={["full", "fixed", "percent"]}
+                value={props.size ?? emailDividerDefaults.size}
+                onChange={(size) => update({ size })}
+            />
             <Divider />
             <SpacingGroup fields={["margin"]} value={props.spacing} onChange={(spacing) => update({ spacing })} />
         </>

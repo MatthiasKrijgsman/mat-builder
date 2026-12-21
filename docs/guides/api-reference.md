@@ -72,7 +72,7 @@ Block-set agnostic: provider + docked layout + panels + saving. `<EmailBuilder>`
 | `onSelectionChange` | `(id \| null) => void` | |
 | `mergeTags` | `MergeTag[]` | pass a stable array |
 | `patterns` | `BlockPattern[]` | pass a stable array |
-| `features` | `BuilderFeatures` | `{ visibility?: boolean }` — all on by default; `{ visibility: false }` hides the conditional-visibility UI (inspector group, canvas badges, layer marker) for a host whose pipeline cannot honour rules. Stored rules still load and export |
+| `features` | `BuilderFeatures` | `{ visibility?: boolean; deviceVisibility?: boolean }`. `visibility` is on by default; `{ visibility: false }` hides the conditional-visibility UI (inspector group, canvas badges, layer marker) for a host whose pipeline cannot honour rules. `deviceVisibility` (the "Show on" desktop/mobile control) is off by default and on in `<EmailBuilder>`, whose renderer honours it. Stored values still load and export either way |
 | `labels` | `BuilderLabelOverrides` | any subset of `DEFAULT_LABELS`, deep-merged over the English — every string in the chrome, the inspector groups and the email preset's forms, plus `blocks[type].label` / `.containers[name].placeholder` and `categories[name]` for what `defineBlock` names ([§3 Labels](#labels)). Pass a stable object |
 | `assets` | `BuilderAssets` | `{ pick?, urlInput? }` — the host's media library, offered by every image field ([§3 Assets](#assets)). An inline object is fine |
 
@@ -200,6 +200,7 @@ Full walkthrough in the [cookbook](custom-blocks.md).
 | `wrapperAs`, `getWrapperProps` | canvas element and its DOM props |
 | `getArtboardStyle` | `(props) => CSSProperties` — root blocks only |
 | `canDelete`, `canDrag`, `selectsAsGroup` | behaviour policy |
+| `wrapper` | `true`: this block can wrap another ("Wrap in container", Cmd/Ctrl+G) and be unwrapped; `{ rowProps }`: also the row a drop on a block's left or right edge creates (docs/05 §Drop beside) |
 | `onCreate` | `(ctx: OnCreateCtx) => { props?, children? } \| void` |
 | `getDisplayName` | `(props) => string \| undefined` |
 
@@ -232,6 +233,10 @@ Full walkthrough in the [cookbook](custom-blocks.md).
 | `createRegistry(definitions)` | `BlockRegistry` — throws on duplicate types |
 | `mergeBlockDefinitions(base, extra?)` | replace-by-type, keeping palette order |
 | `canDropAt(document, registry, childType, at, movingId?)` | `boolean` |
+| `findWrapperType(document, registry, id)` | the block type "Wrap in container" would use for `id` (the first definition with `wrapper: true` that fits), or `null` |
+| `findRowWrapper(document, registry, targetId, draggedType)` | the wrapper (`{ type, props }`) a drop on a block's left or right edge would create to put the two side by side, or `null` (docs/05 §Drop beside) |
+| `getUnwrapError(document, registry, id)` | why a block cannot be dissolved into its children, or `null` when it can |
+| `BLOCK_NAME_MAX` | longest name a block may carry (`BlockNode.name`) |
 
 `BlockRegistry` — `definitions`, `getDefinition(type)`, `has(type)`. `AnyBlockDefinition` is `BlockDefinition<any>`.
 
@@ -271,7 +276,10 @@ Props: `blocks` (required), `value`, `defaultValue`, `onChange`, `onSelectionCha
 | `<UndoRedoButtons>` | — |
 | `<ShellTopBar>` | `title`, `icon`, `documentName`, `actions`, `slots` (`ShellTopBarSlots`), `save` (read from the shell when omitted), `saveLabels`, `className` |
 | `<SaveControls>` | `save`, `labels?` |
-| `<EmailPreview>` (from `/email`) | `className`, `initialWidth`, `initialHeight`, `debounceMs`, `blocks` |
+| `<EmailPreview>` (from `/email`) | `className`, `initialWidth`, `initialHeight`, `debounceMs`, `blocks`, `onRender({ html, text, bytes })`, `colorScheme` (`"light"` \| `"dark"`) |
+| `<DarkModeGroup>` (from `/email`) | `props`, `update` — the root inspector's dark-mode settings and dark palette |
+| `<PreviewSchemeToggle>` (from `/email`) | `value`, `onChange` — the preview's light/dark switch, shown for an email with custom dark colors; pair it with `<EmailPreview colorScheme>` |
+| `<EmailChecksPanel>` (from `/email`) | `className`, `bytes`, `onNavigate(blockId \| null)` — the pre-send checks `<EmailBuilder>` shows beside the preview (docs/06 §Checks) |
 
 Every component's props are exported as a type, named after it: `CanvasProps`, `ArtboardProps`, `PaletteProps`, `LayersPanelProps`, `InspectorPanelProps`, `InspectorGroupProps`, `VisibilityGroupProps`, `MergeTagValuesPanelProps`, `ToolbarProps`, `ShellTopBarProps`, `EmailPreviewProps`.
 
@@ -295,7 +303,7 @@ Surface styles used by the shell, exported so a custom layout can match: `docked
 | `useDocumentSave(options)` | `SaveController` |
 | `useShellSave()` | `SaveController` — the shell's own controller, for components rendered inside `<BuilderShell>`/`<EmailBuilder>` (a top-bar slot, a replacement bar); throws outside a shell |
 
-**`EditorActions`** — `select`, `hover`, `setArtboardSize`, `startEditing`, `stopEditing`, `setDrag`, `setExpanded`, `toggleExpanded`, `revealBlock`, `insertBlock(spec \| type, at)`, `moveBlock`, `updateProps`, `setVisibility`, `setPreviewValue`, `setPreviewValues`, `removeBlock`, `duplicateBlock`, `loadDocument`, `undo`, `redo`.
+**`EditorActions`** — `select`, `hover`, `setArtboardSize`, `startEditing`, `stopEditing`, `setDrag`, `setExpanded`, `toggleExpanded`, `revealBlock`, `insertBlock(spec \| type, at)`, `moveBlock`, `updateProps`, `setVisibility`, `setPreviewValue`, `setPreviewValues`, `removeBlock`, `duplicateBlock`, `wrapBlock(id, type?, props?)`, `unwrapBlock(id)`, `placeBeside(block, targetId, side)`, `setName(id, name)`, `loadDocument`, `undo`, `redo`.
 
 **`SaveController`** — `status` (`SaveStatus`), `dirty`, `saving`, `error`, `enabled`, `save()`, `onDocumentChange(document)`.
 `SaveStatus` = `"idle" | "dirty" | "saving" | "saved" | "error"`.
@@ -332,6 +340,11 @@ Types: `InlineTextProps`, `InlineRichTextProps`, `BlockTypographyItemsProps`, `M
 | `validateDocument(document, registry?)` | `ValidationIssue[]` |
 | `DOCUMENT_VERSION` | the version this release writes and migrates up to |
 | `applyLightOnly(html)` | the "keep light colors" pass `renderEmail` runs unless the root sets `colorScheme: "auto"` (on by default) ([docs/06 §Dark mode](../06-email-builder.md#dark-mode)): `color-scheme: light only` meta and CSS, plus Outlook.com `[data-ogsc]`/`[data-ogsb]` rules restoring every inline text and background color |
+| `applyDarkColors(html, darkColors?)` | the "custom dark colors" pass `renderEmail` runs for a root with `colorScheme: "custom"` (docs/06 §Dark mode): every inline text, background and border color gets a dark counterpart, shipped under `@media (prefers-color-scheme: dark)` and Outlook.com's `data-og*` markers |
+| `suggestDarkColor(value, kind)`, `darkColorFor(value, kind, darkColors?)` | the dark color suggested for a light one (a partial inversion: light fills darken, dark text lightens, the rest stays), and the one in effect given the author's palette. `kind` is an `EmailColorKind`: one of `EMAIL_COLOR_KINDS` (`"text"`, `"background"`, `"border"`) |
+| `collectDocumentColors(document, options?)`, `collectEmailColors(html)`, `colorKey(value)` | the distinct colors an export declares, per kind — what a dark palette (`EmailDarkColors`: per kind, `colorKey(light)` → dark) is built over |
+| `forceColorScheme(html, "light" \| "dark")` | pins an export's dark rules off or on, for a preview |
+| `LIGHT_IMAGE_CLASS`, `DARK_IMAGE_CLASS` | the classes of an image's light picture and its dark-mode wrapper, for a custom renderer that swaps pictures the same way |
 | `msoOnly(html)`, `hideFromMso(element)`, `vmlGradientAngle(cssAngle)` | Outlook-only markup for a custom renderer ([docs/06 §Outlook on Windows](../06-email-builder.md#outlook-on-windows)): `msoOnly` emits raw HTML inside `<!--[if mso]>` (escape what goes in; place it inside a td or div), `hideFromMso` wraps an element in `<!--[if !mso]><!-->` so an `msoOnly` sibling can replace it (the element must not carry `[if mso]` comments of its own), `vmlGradientAngle` converts a CSS gradient angle to a VML fill's |
 | `safeUrl(value)` | `string \| undefined` — the URL when its scheme is allowed (`http`, `https`, `mailto`, `tel`, `sms`, or none), else `undefined`. What the email output applies to every `href`/`src` |
 
@@ -358,11 +371,13 @@ Exported from **both** the root and `/email/render`, so a backend never imports 
 | `isVisible(visibility, values)` / `isBlockVisible(node, values)` | evaluate |
 | `evaluateRule(rule, values)` | one rule |
 | `hasVisibilityRules(visibility)` | does it carry rules that can hide it |
+| `visibilityDevices(visibility)` | the screens it shows on: `"all"`, `"desktop"` or `"mobile"` (`BlockVisibility.devices`, absent = all) |
+| `isVisibilityRestricted(visibility)` | rules or a device restriction: does the field say anything at all |
 | `describeVisibility(visibility, labelOf)` | one-line human summary |
 | `defaultVisibility()` | a fresh empty rule set |
 | `OPERATOR_LABELS`, `VALUE_OPERATORS` | the vocabulary, for your own UI |
 
-`BlockVisibility` = `{ mode: "always" | "rules", match: "all" | "any", rules: VisibilityRule[] }`.
+`BlockVisibility` = `{ mode: "always" | "rules", match: "all" | "any", rules: VisibilityRule[], devices?: "all" | "desktop" | "mobile" }` (`VisibilityDevices`; docs/06 §Device visibility).
 `VisibilityRule` = `{ token, operator, value? }`; `VisibilityOperator` = `"exists" | "notExists" | "eq" | "neq" | "contains" | "notContains"`.
 
 ### Output pipeline
@@ -382,7 +397,9 @@ From `/email/render` — see the [server-rendering guide](server-rendering.md).
 | `loadDocument`, `repairDocument`, `migrateDocument`, `validateDocument`, `DOCUMENT_VERSION` | the document functions ([Documents](#documents)) with the registry optional — validate before you render without importing the editor |
 | `applyConditionals(html, adapter, document)` | the post-render pass `renderEmail` runs for `conditionals` — for a host rendering the tree itself |
 | `responsiveStackingCss(blocks)` | the `<style>` body the root emits to stack horizontal containers on phones (docs/06 §Responsive output), for a custom root renderer |
-| `MOBILE_BREAKPOINT`, `STACK_CLASS`, `stackGapClass(gap)` | the stacking vocabulary a custom container renderer reproduces |
+| `checkEmailDocument(document)`, `emailHtmlBytes(html)`, `emailSizeStatus(bytes)`, `EMAIL_CLIP_BYTES` | pre-send checks (docs/06 §Checks): content issues as `EmailCheckIssue[]` (`{ code, severity, blockId?, message }` — an image without a source or alt text, a button without a link or still on the placeholder, no preview text), and the rendered size against Gmail's ~102 KB clipping limit (`"ok"`, `"near"`, `"over"`). Also exported from `/email`, with the `<EmailChecksPanel>` the builder shows beside the preview |
+| `deviceVisibilityCss(blocks)`, `wrapForDevices(rendered, node)`, `HIDE_MOBILE_CLASS`, `SHOW_MOBILE_CLASS` | device visibility (docs/06 §Device visibility): the media query a custom root renderer emits, the wrapper the walk puts around a desktop-only or mobile-only block, and the two class names |
+| `MOBILE_BREAKPOINT`, `STACK_CLASS`, `STACK_PAD_CLASS`, `stackGapClass(gap)` | the stacking vocabulary a custom container renderer reproduces (`STACK_PAD_CLASS` goes on the element inside a cell that carries the half-gaps as side padding) |
 
 `RenderEmailOptions` = `BuildEmailTreeOptions` + `substituteTokens?` + `pretty?` (default `true`; `false` skips the prettifier, which can otherwise break a line inside a merge-tag token).
 `BuildEmailTreeOptions` = `{ values?, blocks?, strict?, conditionals? }` — `strict: true` throws on a block type no renderer knows instead of rendering it as nothing; `conditionals: { wrap(html, rule, block) }` (`ConditionalAdapter`) emits conditional blocks in the host's template syntax instead of resolving them ([server rendering §6](server-rendering.md#6-conditional-blocks)).
@@ -425,7 +442,7 @@ Value types, defaults and pure `toCss` converters — exported from the root **a
 
 | Value | Default | Converters |
 |---|---|---|
-| `BackgroundValue` | `defaultBackground` (+ `defaultBackgroundImage`) | `backgroundToCss` |
+| `BackgroundValue` | `defaultBackground` (+ `defaultBackgroundImage`, `BACKGROUND_IMAGE_POSITIONS`) | `backgroundToCss` |
 | `BorderValue` | `defaultBorder` | `borderToCss`, `borderStroke`, `uniformCorners`, `cornerShorthand`, `normalizeBorderWidth`, `normalizeBorderRadius`, `BORDER_STYLES` |
 | `EffectsValue` | `defaultEffects` | `effectsToCss`, `shadowToCss` |
 | `LayoutValue` | `defaultLayout` | `layoutToCss`, `horizontalToTextAlign`, `verticalToVerticalAlign`, `verticalAlignToCss` |
@@ -446,6 +463,7 @@ Stored as serialized Lexical JSON in a `string`. Exported from the root **and** 
 Builders: `richTextParagraph(text, style?)`, `richTextParagraphs(...texts)`, `richTextHeading(text, tag?)`, `richTextMergeTagNode(token, label?, style?)`, `ensureRichText(content)`, `DEFAULT_TEXT_CONTENT`.
 Reading: `richTextToPlain(content)`, `isRichTextContent(value)`, `<RichText>`.
 Styling internals: `TEXT_FORMAT`, `LINE_HEIGHT_STATE_KEY`, `HEADING_SIZES`, `heading`, `parseTextStyle`, `PARAGRAPH_STYLES`, `UL_STYLES`, `OL_STYLES`, `LI_STYLES`, `BLOCKQUOTE_STYLES`, `LINK_STYLES`, `CODE_FONT_FAMILY`.
+Theme: `<RichText theme>` takes a `RichTextTheme` (`{ link?, heading? }` style overrides, merged over the defaults above) — the email root's shared text styles; `richTextThemeVars(theme)` gives the same overrides as CSS custom properties for the editing surface.
 Types: `RichTextDocument`, `RichRootNode`, `RichNode`, `RichTextNode`, `RichElementNode`, `RichHeadingNode`, `RichListNode`, `RichListItemNode`, `RichLinkNode`, `RichLineBreakNode`, `RichMergeTagNode`, `RichNodeBase`, `RichNodeState`, `RichTextProps`.
 
 ---

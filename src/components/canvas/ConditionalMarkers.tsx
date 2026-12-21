@@ -1,7 +1,7 @@
 import { IconFilter } from "@tabler/icons-react";
 import { useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import type { BlockId } from "../../core/types.ts";
-import { describeVisibility, hasVisibilityRules } from "../../core/visibility.ts";
+import { describeVisibility, hasVisibilityRules, visibilityDevices } from "../../core/visibility.ts";
 import { useBuilderFeatures, useBuilderState, useLabels, useMergeTags } from "../../react/hooks.ts";
 import { computeMarkerGeometry, markerChanged, type MarkerGeometry } from "./chrome-geometry.ts";
 
@@ -32,21 +32,31 @@ export function ConditionalMarkers({ scrollerRef }: { scrollerRef: RefObject<HTM
     const document = useBuilderState((s) => s.document);
     const actions = useBuilderState((s) => s.actions);
     const tags = useMergeTags();
-    const { visibility: enabled } = useBuilderFeatures();
+    const features = useBuilderFeatures();
     const t = useLabels();
     const phrasing = useMemo(
-        () => ({ operators: t.visibility.operators, shownWhen: t.visibility.shownWhen, and: t.visibility.joinAnd, or: t.visibility.joinOr }),
+        () => ({
+            operators: t.visibility.operators,
+            shownWhen: t.visibility.shownWhen,
+            and: t.visibility.joinAnd,
+            or: t.visibility.joinOr,
+            desktopOnly: t.visibility.desktopOnly,
+            mobileOnly: t.visibility.mobileOnly,
+        }),
         [t],
     );
 
     const marked = useMemo(
         () =>
-            enabled
-                ? Object.values(document.blocks)
-                      .filter((node) => node.id !== document.rootId && hasVisibilityRules(node.visibility))
-                      .map((node) => node.id)
-                : [],
-        [document, enabled],
+            Object.values(document.blocks)
+                .filter(
+                    (node) =>
+                        node.id !== document.rootId &&
+                        ((features.visibility && hasVisibilityRules(node.visibility)) ||
+                            (features.deviceVisibility && visibilityDevices(node.visibility) !== "all")),
+                )
+                .map((node) => node.id),
+        [document, features],
     );
 
     // Tooltips read the tag's display name; a token the provider no longer

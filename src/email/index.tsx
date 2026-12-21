@@ -50,6 +50,21 @@ export type {
 export { emailBlocks, EMAIL_ROOT_TYPE } from "./preset.ts";
 
 export { EmailPreview, type EmailPreviewProps } from "./preview.tsx";
+// Pre-send checks (docs/06 §Checks): the panel <EmailBuilder> shows beside the
+// preview, and the pure functions behind it (also on ./email/render)
+export { EmailChecksPanel, type EmailChecksPanelProps } from "./EmailChecksPanel.tsx";
+// Dark mode (docs/06 §Dark mode): the root inspector's settings group and the
+// preview's light/dark toggle, for hosts composing their own layout
+export { DarkModeGroup, type DarkModeGroupProps } from "./DarkModeGroup.tsx";
+export { PreviewSchemeToggle, type PreviewSchemeToggleProps } from "./PreviewSchemeToggle.tsx";
+export {
+    checkEmailDocument,
+    EMAIL_CLIP_BYTES,
+    emailHtmlBytes,
+    emailSizeStatus,
+    type EmailCheckCode,
+    type EmailCheckIssue,
+} from "./check.ts";
 // What email containers accept — the rule custom blocks are admitted by (docs/08 §6)
 export { acceptsEmailContent, EMAIL_STRUCTURAL_TYPES } from "./accepts.ts";
 export type { EmailBlockOverride } from "./types.ts";

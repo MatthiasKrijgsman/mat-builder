@@ -374,9 +374,14 @@ describe("preview values", () => {
 });
 
 describe("feature switches", () => {
-    it("default to everything on, and resolve what the provider passes", () => {
-        expect(makeStore().store.getState().features).toEqual({ visibility: true });
-        const off = createEditorStore({ registry: testRegistry, document: exampleDoc(), features: { visibility: false } });
-        expect(off.getState().features).toEqual({ visibility: false });
+    it("default to their documented state, and resolve what the provider passes", () => {
+        // Device visibility is opt-in: honouring it is the output renderer's job
+        expect(makeStore().store.getState().features).toEqual({ visibility: true, deviceVisibility: false });
+        const off = createEditorStore({
+            registry: testRegistry,
+            document: exampleDoc(),
+            features: { visibility: false, deviceVisibility: true },
+        });
+        expect(off.getState().features).toEqual({ visibility: false, deviceVisibility: true });
     });
 });

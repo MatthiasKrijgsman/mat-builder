@@ -63,6 +63,15 @@ export function useBuilderKeyboard(options?: BuilderKeyboardOptions): (event: Ke
                 else actions.undo();
                 return;
             }
+            // Cmd/Ctrl+G wraps the selection in a container (Figma's "frame
+            // selection"); with Shift it dissolves one back into its children.
+            if (meta && key === "g") {
+                event.preventDefault(); // the browser's "find next"
+                if (!selectedId) return;
+                if (event.shiftKey) actions.unwrapBlock(selectedId);
+                else actions.wrapBlock(selectedId);
+                return;
+            }
             if (meta && key === "d") {
                 event.preventDefault();
                 if (selectedId) actions.duplicateBlock(selectedId);

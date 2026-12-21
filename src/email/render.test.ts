@@ -6,7 +6,7 @@ import type { BuilderDocument } from "../core/types.ts";
 import type { BlockVisibility } from "../core/visibility.ts";
 import { emailBlocks } from "./index.tsx";
 import { applyMso, vmlGradientAngle } from "./mso.ts";
-import { emailContainerDefaults, emailContainerSlotStyles, rowChildLayout } from "./blocks/container/styles.ts";
+import { emailContainerDefaults, containerChildLayout, emailContainerSlotStyles } from "./blocks/container/styles.ts";
 import { applyLightOnly, buildEmailTree, renderEmail, sanitizeUrlAttributes } from "./render.ts";
 import { richTextHeading, richTextMergeTagNode, richTextParagraph } from "./rich-text/index.ts";
 
@@ -111,7 +111,7 @@ describe("renderEmail", () => {
         expect(html).toContain("height:24px"); // spacer
     });
 
-    it("emits a fixed image height as both the attribute and the style", async () => {
+    it("emits a fixed image height as the style, and as the attribute only for a stretch", async () => {
         let document = buildDemoEmail();
         const containerId = document.blocks[document.rootId].children.main[0];
         const image = insertBlock(
@@ -127,9 +127,24 @@ describe("renderEmail", () => {
             },
         });
 
+        // A new image crops ("cover"): object-fit does it where it is
+        // supported, and Outlook — which has none — gets no height attribute,
+        // so it draws the picture undistorted instead of stretching it.
+        const cover = await renderEmail(document);
+        expect(cover.html).toContain("height:180px");
+        expect(cover.html).toContain("object-fit:cover");
+        expect(cover.html).not.toContain('height="180"');
+
+        // "fill" is the stretch every fixed-height image had before the
+        // option, and what a document stored without `fit` still reads as
+        document = updateProps(document, { id: image.blockId, patch: { fit: "fill" } });
         const { html } = await renderEmail(document);
         expect(html).toContain('height="180"'); // Outlook reads the attribute
         expect(html).toContain("height:180px");
+        expect(html).not.toContain("object-fit");
+        const legacy = structuredClone(document);
+        delete legacy.blocks[image.blockId].props.fit;
+        expect((await renderEmail(legacy)).html).toContain('height="180"');
 
         // "hug" height stays out of the attribute and renders as auto
         document = updateProps(document, {
@@ -154,8 +169,12 @@ describe("renderEmail", () => {
         });
 
         const { html } = await renderEmail(document);
-        // Height + vertical-align land on a td so email clients honor them
-        expect(html).toMatch(/<td[^>]*height:240px[^>]*vertical-align:middle|<td[^>]*vertical-align:middle[^>]*height:240px/);
+        // Height + vertical-align land on a td so email clients honor them. The
+        // cell gets the height LESS the container's vertical padding (24 + 24),
+        // which sits on the outer cell — the box is 240 in all, as on the canvas.
+        expect(html).toMatch(/<table[^>]*height:240px/);
+        expect(html).toMatch(/<td[^>]*height:192px[^>]*vertical-align:middle|<td[^>]*vertical-align:middle[^>]*height:192px/);
+        expect(html).not.toMatch(/<td[^>]*height:240px/);
     });
 
     it("renders style groups (gradient, border, shadow, gap) into email-safe CSS", async () => {
@@ -964,7 +983,8 @@ describe("Outlook on Windows (docs/06)", () => {
 
         const narrow = await renderEmail(buildImageColumns({ width: "fixed", widthPx: 120 }));
         expect(narrow.html.match(/<img[^>]*width="120"/g)).toHaveLength(2);
-        expect(narrow.html).toMatch(/<td align="center">\s*<img/);
+        // "auto": the image sits where its container aligns it — start by default
+        expect(narrow.html).toMatch(/<td align="left">\s*<img/);
     });
 
     it("leaves no marker behind, even where the prettifier split the tag", async () => {
@@ -1041,7 +1061,9 @@ describe("auto rows (docs/06 §Rows)", () => {
         const { html } = await renderEmail(document);
         expect(html).toMatch(/<div style="font-size:0;text-align:center">/);
         // Hug columns shrink to their content: no width, and no stacking class
-        expect(html).toMatch(/<div\s+style="display:inline-block;vertical-align:top;padding-left:0;padding-right:6px/);
+        expect(html).toMatch(/<div\s+style="display:inline-block;vertical-align:top;font-size:14px;text-align:center">/);
+        // …with the half-gap on an inner element (no stacking class: a Hug column does not stack)
+        expect(html).toMatch(/<div\s+style="padding-left:0;padding-right:6px">/);
         expect(html).not.toContain('class="mb-stack');
         // Outlook: a ghost table without a width, placed by align
         expect(html).toContain('<!--[if mso]><table role="presentation" align="center" border="0"');
@@ -1081,15 +1103,21 @@ describe("auto rows (docs/06 §Rows)", () => {
     it("lays children out on the canvas the way the output sizes them", () => {
         const row = { ...emailContainerDefaults, direction: "horizontal" as const, columns: "auto" as const };
         const size = (width: string) => ({ size: { width, widthPx: 120, widthPct: 30, height: "hug", heightPx: 10 } });
-        expect(rowChildLayout(row, size("full"))?.style).toEqual({ flex: "1 1 0%", minWidth: 0 });
-        expect(rowChildLayout(row, size("hug"))?.style).toEqual({ flex: "0 1 auto", minWidth: 0 });
-        expect(rowChildLayout(row, {})?.style).toEqual({ flex: "1 1 0%", minWidth: 0 }); // no size prop = Fill
-        const percent = rowChildLayout(row, size("percent"));
+        expect(containerChildLayout(row, size("full"), "container")?.style).toEqual({ flex: "1 1 0%", minWidth: 0 });
+        expect(containerChildLayout(row, size("hug"), "container")?.style).toEqual({ flex: "0 1 auto", minWidth: 0 });
+        expect(containerChildLayout(row, {}, "container")?.style).toEqual({ flex: "1 1 0%", minWidth: 0 }); // no size prop = Fill
+        const percent = containerChildLayout(row, size("percent"), "container");
         expect(percent?.style).toEqual({ flex: "0 1 30%", minWidth: 0 });
         expect((percent?.props?.size as { width: string }).width).toBe("full");
-        // Equal rows (and rows stored before the option) leave the slot's equal split alone
-        expect(rowChildLayout({ ...row, columns: "equal" }, size("hug"))).toBeUndefined();
-        expect(rowChildLayout({ ...row, columns: undefined }, size("hug"))).toBeUndefined();
+        // Equal rows (and rows stored before the option) leave the slot's equal
+        // split alone: a Fill child gets nothing, a narrower one is placed in its cell
+        expect(containerChildLayout({ ...row, columns: "equal" }, size("full"), "container")).toBeUndefined();
+        expect(containerChildLayout({ ...row, columns: undefined }, {}, "text")).toBeUndefined();
+        expect(containerChildLayout({ ...row, columns: "equal" }, size("hug"), "container")?.style).toEqual({
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "flex-start",
+        });
         expect(emailContainerSlotStyles({ ...row, layout: { ...row.layout, horizontal: "center" } })?.justifyContent).toBe("center");
     });
 });
@@ -1110,7 +1138,7 @@ describe("image margins", () => {
                 spacing: { padding: { top: 0, right: 0, bottom: 0, left: 0 }, margin: { top: 10, right: 20, bottom: 30, left: 40 } },
             }),
         );
-        expect(html).toMatch(/<td\s+align="center"\s+style="padding:10px 20px 30px 40px">/);
+        expect(html).toMatch(/<td\s+align="left"\s+style="padding:10px 20px 30px 40px">/);
         // 552 in the seeded container, less 20 + 40 of margin
         expect(html).toMatch(/<img[^>]*width="492"/);
     });
@@ -1146,11 +1174,16 @@ describe("keep light colors (docs/06 §Dark mode)", () => {
         // The body's background got a class and a rule
         const body = /<body[^>]*>/.exec(html)?.[0] ?? "";
         const bg = /class="([^"]*)"/.exec(body)?.[1].split(" ").find((name) => name.startsWith("mb-lb"));
-        expect(bg && html.includes(`[data-ogsb] .${bg}, .${bg}[data-ogsb] { background-color: #FFFFFF !important; }`)).toBe(true);
+        // Under EITHER Outlook.com marker, as two separate rules: the webmail
+        // only honours a bare attribute selector, and one rejected selector
+        // must not take the other with it
+        expect(bg && html.includes(`[data-ogsc] .${bg} { background-color: #FFFFFF !important; }`)).toBe(true);
+        expect(bg && html.includes(`[data-ogsb] .${bg} { background-color: #FFFFFF !important; }`)).toBe(true);
+        expect(html).not.toMatch(/\.mb-l[cb]\d+\[data-ogs/);
         // …and so did the text colors (the button label's white, say)
-        expect(html).toMatch(/\[data-ogsc\] \.mb-lc\d+, \.mb-lc\d+\[data-ogsc\] \{ color: #ffffff !important; \}/);
-        // One rule per distinct color, however many elements share it
-        const rules = html.match(/\[data-ogs[cb]\] \.mb-l[cb]\d+/g) ?? [];
+        expect(html).toMatch(/\[data-ogsc\] \.mb-lc\d+ \{ color: #ffffff !important; \}/);
+        // One rule pair per distinct color, however many elements share it
+        const rules = html.match(/\[data-ogsc\] \.mb-l[cb]\d+/g) ?? [];
         expect(new Set(rules).size).toBe(rules.length);
     });
 
@@ -1158,5 +1191,216 @@ describe("keep light colors (docs/06 §Dark mode)", () => {
         expect(applyLightOnly('<html><head></head><td class="mb-stack" style="color:#111">x</td></html>')).toContain(
             '<td class="mb-stack mb-lc0" style="color:#111">',
         );
+    });
+});
+
+describe("alignment (docs/06 §Alignment)", () => {
+    const sizeOf = (width: string, widthPx = 300) => ({ width, widthPx, widthPct: 50, height: "hug", heightPx: 100 });
+
+    function buildStack(horizontal: string, child: { type: string; props?: Record<string, unknown> }) {
+        let document = createDocument(registry, "email-root");
+        const containerId = document.blocks[document.rootId].children.main[0];
+        document = updateProps(document, { id: containerId, patch: { layout: { horizontal, vertical: "start", gap: 0 } } });
+        const inserted = insertBlock(document, { type: child.type, at: { parentId: containerId, container: "content", index: 0 } }, registry);
+        document = child.props ? updateProps(inserted.document, { id: inserted.blockId, patch: child.props }) : inserted.document;
+        return document;
+    }
+
+    it("places a narrower child container with a cell align and an Outlook ghost table", async () => {
+        const { html } = await renderEmail(buildStack("center", { type: "container", props: { size: sizeOf("fixed") } }));
+        expect(html).toMatch(/<td align="center">\s*<!--\[if mso\]><table role="presentation" align="center" width="300"/);
+        // The fixed box shrinks with a narrow screen instead of overflowing it
+        expect(html).toMatch(/width:300px;height:auto;max-width:100%/);
+    });
+
+    it("leaves a Hug child's ghost table without a width and a Fill child unwrapped", async () => {
+        const hug = await renderEmail(buildStack("end", { type: "container", props: { size: sizeOf("hug") } }));
+        expect(hug.html).toMatch(/<td align="right">\s*<!--\[if mso\]><table role="presentation" align="right" border="0"/);
+        const fill = await renderEmail(buildStack("center", { type: "container", props: { size: sizeOf("full") } }));
+        expect(fill.html).not.toMatch(/<td align="center">/);
+    });
+
+    it("gives an image and a button set to auto their container's alignment", async () => {
+        const image = await renderEmail(
+            buildStack("end", { type: "image", props: { src: "https://example.com/a.png", size: sizeOf("fixed", 120) } }),
+        );
+        expect(image.html).toMatch(/<td align="right">\s*<img/);
+        expect(image.html).toMatch(/margin-left:auto;margin-right:0/);
+        const button = await renderEmail(buildStack("center", { type: "button" }));
+        expect(button.html).toMatch(/role="presentation"\s+style="text-align:center"/);
+    });
+
+    it("lets a block's own alignment override its container", async () => {
+        const { html } = await renderEmail(
+            buildStack("end", {
+                type: "image",
+                props: { src: "https://example.com/a.png", size: sizeOf("fixed", 120), layout: { horizontal: "center", vertical: "start", gap: 0 } },
+            }),
+        );
+        expect(html).toMatch(/<td align="center">\s*<img/);
+    });
+
+    it("places children on the canvas the same way", () => {
+        const stack = { ...emailContainerDefaults, layout: { ...emailContainerDefaults.layout, horizontal: "center" as const } };
+        expect(containerChildLayout(stack, { size: sizeOf("fixed") }, "container")?.style).toEqual({
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+        });
+        // A self-aligned block is not wrapped: its "auto" is resolved instead
+        const image = containerChildLayout(stack, { size: sizeOf("fixed"), layout: { horizontal: "auto", vertical: "start", gap: 0 } }, "image");
+        expect(image?.style).toBeUndefined();
+        expect((image?.props?.layout as { horizontal: string }).horizontal).toBe("center");
+        // An explicit choice is left alone
+        expect(containerChildLayout(stack, { layout: { horizontal: "start", vertical: "start", gap: 0 } }, "button")).toBeUndefined();
+    });
+});
+
+describe("head and inbox metadata", () => {
+    it("opens with the standards-mode doctype, prettified or not", async () => {
+        const document = createDocument(registry, "email-root");
+        for (const pretty of [true, false]) {
+            const { html } = await renderEmail(document, { pretty });
+            expect(html.startsWith("<!DOCTYPE html>")).toBe(true);
+            expect(html.match(/<!DOCTYPE/gi)).toHaveLength(1);
+        }
+    });
+
+    it("always declares the viewport and the language", async () => {
+        const { html } = await renderEmail(createDocument(registry, "email-root"));
+        expect(html).toContain('<meta name="viewport" content="width=device-width, initial-scale=1"');
+        expect(html).toMatch(/<html[^>]*lang="en"/);
+        expect(html).not.toContain("<title>");
+    });
+
+    it("emits the title, the language and a hidden preheader", async () => {
+        let document = createDocument(registry, "email-root");
+        document = updateProps(document, {
+            id: document.rootId,
+            patch: { title: "Your order", previewText: "Hi {{first_name}}, it shipped", lang: "nl-NL" },
+        });
+        const { html, text } = await renderEmail(document, { values: { "{{first_name}}": "Sam" }, substituteTokens: true });
+        expect(html).toContain("<title>Your order</title>");
+        expect(html).toMatch(/<html[^>]*lang="nl-NL"/);
+        expect(html.match(/<title>/g)).toHaveLength(1);
+        // Hidden, ahead of the content, and personalised like any other copy
+        expect(html).toMatch(/<div[^>]*display:none[^>]*>\s*Hi Sam, it shipped/);
+        expect(html.indexOf("it shipped")).toBeLessThan(html.indexOf("max-width:600px"));
+        // …and not part of the plain-text variant's visible copy twice over
+        expect(text.match(/it shipped/g)?.length ?? 0).toBeLessThanOrEqual(1);
+    });
+
+    it("refuses a malformed language tag", async () => {
+        let document = createDocument(registry, "email-root");
+        document = updateProps(document, { id: document.rootId, patch: { lang: 'en" onload="x' } });
+        const { html } = await renderEmail(document);
+        expect(html).toMatch(/<html[^>]*lang="en"/);
+        expect(html).not.toContain("onload");
+    });
+});
+
+describe("device visibility (docs/06 §Device visibility)", () => {
+    function withDevices(devices: "desktop" | "mobile"): BuilderDocument {
+        let document = createDocument(registry, "email-root");
+        const containerId = document.blocks[document.rootId].children.main[0];
+        const inserted = insertBlock(document, { type: "text", at: { parentId: containerId, container: "content", index: 0 } }, registry);
+        document = setVisibility(inserted.document, {
+            id: inserted.blockId,
+            visibility: { mode: "always", match: "all", rules: [], devices },
+        });
+        return document;
+    }
+
+    it("ships no rule for a document that uses none", async () => {
+        const { html } = await renderEmail(createDocument(registry, "email-root"));
+        expect(html).not.toContain("mb-hide-mobile");
+        expect(html).not.toContain("mb-show-mobile");
+    });
+
+    it("hides a desktop-only block with the media query alone", async () => {
+        const { html } = await renderEmail(withDevices("desktop"));
+        expect(html).toMatch(/<div class="mb-hide-mobile">/);
+        expect(html).toMatch(/@media only screen and \(max-width: 600px\) \{ \.mb-hide-mobile \{ display: none !important/);
+    });
+
+    it("ships a mobile-only block hidden, reveals it in the query and keeps it from Outlook", async () => {
+        const { html } = await renderEmail(withDevices("mobile"));
+        expect(html).toMatch(/<!--\[if !mso\]><!--><div\s+class="mb-show-mobile"\s+style="display:none;max-height:0;overflow:hidden;mso-hide:all"/);
+        expect(html).toMatch(/\.mb-show-mobile \{ display: block !important/);
+    });
+});
+
+describe("shared text styles (docs/06 §Text styles)", () => {
+    function withLinkAndHeading(textStyles?: Record<string, unknown>): BuilderDocument {
+        let document = createDocument(registry, "email-root");
+        if (textStyles) document = updateProps(document, { id: document.rootId, patch: { textStyles } });
+        const containerId = document.blocks[document.rootId].children.main[0];
+        const inserted = insertBlock(document, { type: "text", at: { parentId: containerId, container: "content", index: 0 } }, registry);
+        const content = JSON.stringify({
+            root: {
+                type: "root",
+                children: [
+                    { type: "heading", tag: "h2", children: [{ type: "text", text: "Title", format: 0, style: "" }] },
+                    { type: "paragraph", children: [{ type: "link", url: "https://example.com", children: [{ type: "text", text: "a link", format: 0, style: "" }] }] },
+                ],
+            },
+        });
+        return updateProps(inserted.document, { id: inserted.blockId, patch: { content } });
+    }
+
+    it("renders the defaults a document always had", async () => {
+        const { html } = await renderEmail(withLinkAndHeading());
+        expect(html).toMatch(/<a[^>]*style="color:#067df7;text-decoration:underline"/);
+        expect(html).toMatch(/<h2[^>]*font-weight:500/);
+    });
+
+    it("applies the root's link and heading styles to every text block", async () => {
+        const { html } = await renderEmail(
+            withLinkAndHeading({
+                link: { color: "#b91c1c", underline: false },
+                heading: { fontFamily: "Georgia, 'Times New Roman', serif", fontWeight: 700 },
+            }),
+        );
+        expect(html).toMatch(/<a[^>]*style="color:#b91c1c;text-decoration:none"/);
+        expect(html).toMatch(/<h2[^>]*font-weight:700/);
+        expect(html).toMatch(/<h2[^>]*font-family:Georgia/);
+    });
+
+    it("refuses a link colour that is not one", async () => {
+        const { html } = await renderEmail(withLinkAndHeading({ link: { color: "red;background:url(x)", underline: true }, heading: {} }));
+        expect(html).toMatch(/<a[^>]*style="color:#067df7;text-decoration:underline"/);
+    });
+});
+
+describe("rows without box-sizing (Yahoo, AOL)", () => {
+    it("keeps the half-gaps off the sized column, so its width is its whole box", async () => {
+        let document = createDocument(registry, "email-root");
+        const containerId = document.blocks[document.rootId].children.main[0];
+        document = updateProps(document, {
+            id: containerId,
+            patch: { direction: "horizontal", columns: "equal", layout: { horizontal: "start", vertical: "start", gap: 16 } },
+        });
+        for (const index of [0, 1]) {
+            document = insertBlock(document, { type: "text", at: { parentId: containerId, container: "content", index } }, registry).document;
+        }
+        const { html } = await renderEmail(document);
+        // No column relies on border-box: the padding is on the inner element
+        expect(html).not.toMatch(/class="mb-stack( mb-stack-gap-\d+)?"\s+style="[^"]*padding-(left|right)/);
+        expect(html).not.toMatch(/class="mb-stack( mb-stack-gap-\d+)?"\s+style="[^"]*box-sizing/);
+        expect(html).toMatch(/<div\s+class="mb-stack-pad"\s+style="padding-left:0;padding-right:8px">/);
+        expect(html).toMatch(/\.mb-stack-pad \{ padding-left: 0 !important; padding-right: 0 !important; \}/);
+    });
+
+    it("gives a fixed-width button its content width with an explicit content-box", async () => {
+        let document = createDocument(registry, "email-root");
+        const containerId = document.blocks[document.rootId].children.main[0];
+        const inserted = insertBlock(document, { type: "button", at: { parentId: containerId, container: "content", index: 0 } }, registry);
+        document = updateProps(inserted.document, {
+            id: inserted.blockId,
+            patch: { size: { width: "fixed", widthPx: 200, widthPct: 50, height: "hug", heightPx: 100 } },
+        });
+        const { html } = await renderEmail(document);
+        // 200 less 2 × 20 of horizontal padding
+        expect(html).toMatch(/<a[^>]*width:160px;box-sizing:content-box/);
     });
 });

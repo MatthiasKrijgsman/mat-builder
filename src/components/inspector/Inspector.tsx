@@ -1,6 +1,7 @@
 import { ButtonIconSquare, Divider, TableEmpty } from "@matthiaskrijgsman/mat-ui";
-import { IconClick, IconCopy, IconTrash } from "@tabler/icons-react";
+import { IconBoxMultiple, IconBoxOff, IconClick, IconCopy, IconTrash } from "@tabler/icons-react";
 import { useMemo } from "react";
+import { findWrapperType, getUnwrapError } from "../../core/index.ts";
 import { useBuilderContext } from "../../react/context.ts";
 import { useBuilderFeatures, useBuilderState, useLabels, useSelectedBlock } from "../../react/hooks.ts";
 import { formatLabel } from "../../react/labels.ts";
@@ -45,7 +46,11 @@ export function Inspector({ className }: InspectorPanelProps) {
   const isRoot = id === document.rootId;
   const canDelete = !isRoot && definition?.canDelete !== false;
   const canDuplicate = !isRoot;
-  const label = definition?.getDisplayName?.(node.props) ?? t.blocks[node.type]?.label ?? definition?.label ?? node.type;
+  const label = node.name || (definition?.getDisplayName?.(node.props) ?? t.blocks[node.type]?.label ?? definition?.label ?? node.type);
+  // Wrap: any block a registered wrapper takes. Unwrap: a wrapper block whose
+  // parent takes its children (core/commands.ts).
+  const canWrap = !isRoot && findWrapperType(document, registry, id) !== null;
+  const canUnwrap = !isRoot && Boolean(definition?.wrapper) && getUnwrapError(document, registry, id) === null;
   const Icon = definition?.icon;
   const tint = definition ? tintMap.get(definition.category ?? "Blocks") : undefined;
   const InspectorForm = definition?.inspector;
@@ -62,6 +67,26 @@ export function Inspector({ className }: InspectorPanelProps) {
           ) }
           <div className="mat:line-clamp-1 mat:flex-1 mat:break-all mat:py-2 mat:font-semibold">{ label }</div>
           <div className="mat:flex mat:shrink-0 mat:flex-row mat:items-center mat:gap-1">
+            { canWrap && (
+              <ButtonIconSquare
+                Icon={ IconBoxMultiple }
+                variant="transparent"
+                size="sm"
+                aria-label={ t.inspector.wrap }
+                title={ t.inspector.wrap }
+                onClick={ () => actions.wrapBlock(id) }
+              />
+            ) }
+            { canUnwrap && (
+              <ButtonIconSquare
+                Icon={ IconBoxOff }
+                variant="transparent"
+                size="sm"
+                aria-label={ t.inspector.unwrap }
+                title={ t.inspector.unwrap }
+                onClick={ () => actions.unwrapBlock(id) }
+              />
+            ) }
             { canDuplicate && (
               <ButtonIconSquare
                 Icon={ IconCopy }
@@ -115,7 +140,7 @@ export function Inspector({ className }: InspectorPanelProps) {
             { t.inspector.noSettings }
           </p>
         ) }
-        { !isRoot && features.visibility && (
+        { !isRoot && (features.visibility || features.deviceVisibility) && (
           <>
             { InspectorForm && <Divider/> }
             <VisibilityGroup key={ id } id={ id }/>

@@ -356,13 +356,15 @@ export function repairDocument(input: BuilderDocument, registry?: BlockRegistry)
             raw.id === id &&
             isRecord(raw.props) && raw.props === props &&
             isRecord(raw.children) && childrenUnchanged &&
-            (raw.visibility === undefined || isRecord(raw.visibility));
+            (raw.visibility === undefined || isRecord(raw.visibility)) &&
+            (raw.name === undefined || (typeof raw.name === "string" && raw.name !== ""));
         if (nodeUnchanged) {
             blocks[id] = raw as unknown as BlockNode;
             continue;
         }
         const node: BlockNode = { id, type, props, children };
         if (isRecord(raw.visibility)) node.visibility = raw.visibility as unknown as BlockVisibility;
+        if (typeof raw.name === "string" && raw.name !== "") node.name = raw.name;
         blocks[id] = node;
     }
 

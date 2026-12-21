@@ -22,6 +22,7 @@ import {
     parseTextStyle,
     TEXT_FORMAT,
     UL_STYLES,
+    type RichTextTheme,
 } from "./styles.ts";
 
 /*
@@ -86,6 +87,8 @@ const renderText = (node: RichTextNode, key: number): ReactNode => {
  * customization; the output path passes none and gets literal text). */
 interface RenderOptions {
     renderMergeTag?: (node: RichMergeTagNode) => ReactNode;
+    /** Document-wide link/heading overrides (./styles.ts §RichTextTheme) */
+    theme?: RichTextTheme;
 }
 
 const renderChildren = (node: RichElementNode, options: RenderOptions): ReactNode[] =>
@@ -142,7 +145,7 @@ const renderNode = (node: RichNode, key: number, options: RenderOptions, isLast 
             const element = node as RichHeadingNode;
             const Tag = HEADING_SIZES[element.tag] ? element.tag : "h2";
             return (
-                <Tag key={key} style={{ ...heading(HEADING_SIZES[Tag]), ...(isLast ? LAST_BLOCK_STYLES : undefined), ...blockOverrides(element) }}>
+                <Tag key={key} style={{ ...heading(HEADING_SIZES[Tag]), ...options.theme?.heading, ...(isLast ? LAST_BLOCK_STYLES : undefined), ...blockOverrides(element) }}>
                     {renderChildren(element, options)}
                 </Tag>
             );
@@ -191,7 +194,7 @@ const renderNode = (node: RichNode, key: number, options: RenderOptions, isLast 
                     href={safeUrl(element.url)}
                     target={element.target === "_blank" ? "_blank" : undefined}
                     rel={typeof element.rel === "string" && /^[a-z ]+$/i.test(element.rel) ? element.rel : undefined}
-                    style={LINK_STYLES}
+                    style={options.theme?.link ? { ...LINK_STYLES, ...options.theme.link } : LINK_STYLES}
                 >
                     {renderChildren(element, options)}
                 </a>
@@ -230,16 +233,18 @@ export interface RichTextProps {
     /** Editor-side hook: custom rendering for merge-tag nodes (canvas chips).
      * Omitted — the server/output path — the literal token is emitted as text. */
     renderMergeTag?: (node: RichMergeTagNode) => ReactNode;
+    /** Document-wide link/heading styles — the email root's (`emailRootTextTheme`). */
+    theme?: RichTextTheme;
 }
 
-export const RichText = ({ content, renderMergeTag }: RichTextProps) => {
+export const RichText = ({ content, renderMergeTag, theme }: RichTextProps) => {
     const document = parseDocument(content);
     if (!document) return null;
     const children = document.root.children ?? [];
     return (
         <>
             {children.map((child, index) =>
-                renderNode(child, index, { renderMergeTag }, index === children.length - 1),
+                renderNode(child, index, { renderMergeTag, theme }, index === children.length - 1),
             )}
         </>
     );

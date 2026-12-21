@@ -4,11 +4,14 @@ import { type ReactNode, useMemo } from "react";
 import {
     defaultVisibility,
     VALUE_OPERATORS,
+    visibilityDevices,
     type BlockVisibility,
+    type VisibilityDevices,
     type VisibilityOperator,
     type VisibilityRule,
 } from "../../core/visibility.ts";
-import { useBuilderState, useLabels, useMergeTags } from "../../react/hooks.ts";
+import { useBuilderFeatures, useBuilderState, useLabels, useMergeTags } from "../../react/hooks.ts";
+import { SegmentedField } from "../fields/SegmentedField.tsx";
 import { formatLabel, type BuilderLabels } from "../../react/labels.ts";
 import type { MergeTag } from "../../react/merge-tags.ts";
 import type { BlockId } from "../../core/types.ts";
@@ -22,8 +25,11 @@ import { InspectorGroup } from "./InspectorGroup.tsx";
  *
  * Rules read as a sentence — "show this block when <tag> <operator> <value>"
  * — one card per rule, joined by a chip that toggles the whole group between
- * AND and OR. Hidden entirely when the provider has no merge tags and the
- * block has no rules to show: with no tags there is nothing to test.
+ * AND and OR. The rule builder hides when the provider has no merge tags and
+ * the block has no rules to show: with no tags there is nothing to test.
+ *
+ * Above it sits "Show on" — device visibility (`features.deviceVisibility`,
+ * docs/06 §Device visibility) — which needs no tags and so shows on its own.
  */
 
 /* Phrasing is shared with the canvas badge's summary (core/visibility.ts via
@@ -48,15 +54,25 @@ export function VisibilityGroup({ id }: VisibilityGroupProps) {
     const mode = visibility?.mode ?? "always";
     const match = visibility?.match ?? "all";
 
+    const features = useBuilderFeatures();
+    const devices = visibilityDevices(visibility);
+
     const tagOptions = useMemo(() => tagSelectItems(tags), [tags]);
 
-    // Nothing to build a rule from, and nothing already built: stay out of the
-    // way (same rule the insert menus follow when `mergeTags` is unconfigured).
-    if (tags.length === 0 && rules.length === 0) return null;
+    // Rules: nothing to build one from, and nothing already built — stay out
+    // of the way (same rule the insert menus follow when `mergeTags` is
+    // unconfigured). The device control needs no tags, so it stands alone.
+    const showRules = features.visibility && (tags.length > 0 || rules.length > 0);
+    const showDevices = features.deviceVisibility || devices !== "all";
+    if (!showRules && !showDevices) return null;
 
     /** Commits a change, dropping the field entirely once it says nothing. */
     const commit = (next: BlockVisibility) => {
-        actions.setVisibility(id, next.mode === "always" && next.rules.length === 0 ? undefined : next);
+        const { devices: nextDevices, ...rest } = next;
+        // "all" is the default and is never stored
+        const cleaned: BlockVisibility = nextDevices && nextDevices !== "all" ? { ...rest, devices: nextDevices } : rest;
+        const empty = cleaned.mode === "always" && cleaned.rules.length === 0 && cleaned.devices === undefined;
+        actions.setVisibility(id, empty ? undefined : cleaned);
     };
     const patch = (change: Partial<BlockVisibility>) =>
         commit({ ...(visibility ?? defaultVisibility()), ...change });
@@ -70,6 +86,26 @@ export function VisibilityGroup({ id }: VisibilityGroupProps) {
 
     return (
         <InspectorGroup label={t.visibility.heading} meta={mode === "rules" ? ruleCount(t, rules.length) : null}>
+            {showDevices && (
+                <SegmentedField<VisibilityDevices>
+                    label={t.visibility.showOn}
+                    value={devices}
+                    options={[
+                        { label: t.visibility.allDevices, value: "all" },
+                        { label: t.visibility.desktop, value: "desktop" },
+                        { label: t.visibility.mobile, value: "mobile" },
+                    ]}
+                    // A block that had no field yet stays unconditional: the
+                    // default's "rules" mode is for the rule builder below
+                    onChange={(next) => commit({ ...(visibility ?? { ...defaultVisibility(), mode: "always" }), devices: next })}
+                />
+            )}
+            {showDevices && devices !== "all" && (
+                <p className="mat:text-xs" style={{ color: "var(--mat-builder-color-panel-muted-fg)" }}>
+                    {t.visibility.deviceHint}
+                </p>
+            )}
+            {showRules && (
             <TabButtons
                 size="sm"
                 fullWidth
@@ -87,8 +123,9 @@ export function VisibilityGroup({ id }: VisibilityGroupProps) {
                     },
                 ]}
             />
+            )}
 
-            {mode === "rules" && (
+            {showRules && mode === "rules" && (
                 <>
                     <p className="mat:text-xs" style={{ color: "var(--mat-builder-color-panel-muted-fg)" }}>
                         {t.visibility.showWhen}

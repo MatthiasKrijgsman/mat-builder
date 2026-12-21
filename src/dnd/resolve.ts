@@ -1,7 +1,7 @@
 import { extractClosestEdge } from "@atlaskit/pragmatic-drag-and-drop-hitbox/closest-edge";
 import { extractInstruction } from "@atlaskit/pragmatic-drag-and-drop-hitbox/list-item";
-import { canDropAt } from "../core/commands.ts";
-import { findLocation } from "../core/traversal.ts";
+import { canDropAt, findRowWrapper } from "../core/commands.ts";
+import { findLocation, isDescendant } from "../core/traversal.ts";
 import type { BlockRegistry } from "../core/registry.ts";
 import type { BlockId, BlockLocation, BuilderDocument, NewBlockSpec } from "../core/types.ts";
 import type { BuilderDropTargetData } from "./drag-data.ts";
@@ -86,4 +86,22 @@ export function resolveCombineLocation(
 export function dragBlockType(document: BuilderDocument, drag: DragLike): string | null {
     if (drag.kind === "new-block") return drag.blockType;
     return document.blocks[drag.blockId]?.type ?? null;
+}
+
+/**
+ * A "drop beside" (docs/05 §Drop beside): the target block and the side the
+ * dragged block lands on, when the innermost target says so and a wrapper
+ * can still hold the two — re-checked at drop time, like every location.
+ */
+export function resolveDropBeside(
+    document: BuilderDocument,
+    registry: BlockRegistry,
+    target: BuilderDropTargetData,
+    drag: DragLike,
+): { targetId: BlockId; side: "left" | "right" } | null {
+    if (target.targetKind !== "sibling" || (target.beside !== "left" && target.beside !== "right")) return null;
+    const type = dragBlockType(document, drag);
+    if (!type || !findRowWrapper(document, registry, target.blockId, type)) return null;
+    if (drag.kind === "move-block" && (drag.blockId === target.blockId || isDescendant(document, drag.blockId, target.blockId))) return null;
+    return { targetId: target.blockId, side: target.beside };
 }

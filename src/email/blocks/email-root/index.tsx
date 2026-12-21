@@ -3,9 +3,11 @@ import { defineBlock } from "../../../core/define-block.ts";
 import { acceptsEmailContent } from "../../accepts.ts";
 import * as Fields from "../../../components/fields/index.ts";
 import { SpacingGroup, TypographyGroup } from "../../../components/style-groups/index.ts";
+import { InspectorGroup } from "../../../components/inspector/InspectorGroup.tsx";
+import { DarkModeGroup } from "../../DarkModeGroup.tsx";
 import { SIZE_BOX_CLASS, useLabels } from "../../../react/hooks.ts";
 import { defaultBackground, defaultSize } from "../../../style-props/index.ts";
-import { emailRootBodyStyles, emailRootContainerStyles, emailRootDefaults, type EmailRootProps } from "./styles.ts";
+import { defaultEmailTextStyles, emailRootBodyStyles, emailRootContainerStyles, emailRootDefaults, type EmailRootProps } from "./styles.ts";
 import { Divider } from '@matthiaskrijgsman/mat-ui';
 
 export const emailRootBlock = defineBlock<EmailRootProps>({
@@ -39,6 +41,10 @@ export const emailRootBlock = defineBlock<EmailRootProps>({
   ),
   inspector: function EmailRootInspector({ props, update }) {
     const t = useLabels();
+    const textStyles = {
+      link: { ...defaultEmailTextStyles.link, ...props.textStyles?.link },
+      heading: { ...defaultEmailTextStyles.heading, ...props.textStyles?.heading },
+    };
     return (
     <>
       <div className={'mat:flex mat:flex-col mat:gap-4 mat:px-3 mat:pb-4 mat:pt-2'}>
@@ -63,13 +69,31 @@ export const emailRootBlock = defineBlock<EmailRootProps>({
           value={ props.backgroundColor }
           onChange={ (backgroundColor) => update({ backgroundColor }) }
         />
-        <Fields.ToggleField
-          label={ t.email.root.keepLightColors }
-          description={ t.email.root.keepLightColorsHint }
-          value={ props.colorScheme !== "auto" }
-          onChange={ (light) => update({ colorScheme: light ? "light" : "auto" }) }
-        />
       </div>
+      <Divider />
+      <DarkModeGroup props={ props } update={ update } />
+      <Divider />
+      <InspectorGroup label={ t.email.root.details }>
+        <Fields.MergeTagTextField
+          label={ t.email.root.previewText }
+          description={ t.email.root.previewTextHint }
+          value={ props.previewText }
+          onChange={ (previewText) => update({ previewText }) }
+        />
+        <Fields.MergeTagTextField
+          label={ t.email.root.title }
+          description={ t.email.root.titleHint }
+          value={ props.title }
+          onChange={ (title) => update({ title }) }
+        />
+        <Fields.TextField
+          label={ t.email.root.language }
+          description={ t.email.root.languageHint }
+          placeholder="en"
+          value={ props.lang }
+          onChange={ (lang) => update({ lang }) }
+        />
+      </InspectorGroup>
       <Divider />
       <TypographyGroup
         label={ t.email.root.typography }
@@ -77,6 +101,37 @@ export const emailRootBlock = defineBlock<EmailRootProps>({
         value={ props.typography }
         onChange={ (typography) => update({ typography }) }
       />
+      <Divider />
+      <InspectorGroup label={ t.email.root.textStyles } defaultOpen={ false }>
+        <Fields.ColorField
+          label={ t.email.root.linkColor }
+          value={ textStyles.link.color }
+          onChange={ (color) => update({ textStyles: { ...textStyles, link: { ...textStyles.link, color } } }) }
+        />
+        <Fields.ToggleField
+          label={ t.email.root.linkUnderline }
+          value={ textStyles.link.underline }
+          onChange={ (underline) => update({ textStyles: { ...textStyles, link: { ...textStyles.link, underline } } }) }
+        />
+        <Fields.FontFamilyField
+          label={ t.email.root.headingFont }
+          value={ textStyles.heading.fontFamily }
+          onChange={ (fontFamily) => update({ textStyles: { ...textStyles, heading: { ...textStyles.heading, fontFamily } } }) }
+        />
+        <Fields.SelectField
+          label={ t.email.root.headingWeight }
+          value={ String(textStyles.heading.fontWeight) }
+          options={ [
+            { label: t.typography.regular, value: "400" },
+            { label: t.typography.medium, value: "500" },
+            { label: t.typography.semibold, value: "600" },
+            { label: t.typography.bold, value: "700" },
+          ] }
+          onChange={ (fontWeight) =>
+            update({ textStyles: { ...textStyles, heading: { ...textStyles.heading, fontWeight: Number(fontWeight) } } })
+          }
+        />
+      </InspectorGroup>
       <Divider />
       <SpacingGroup
         label={ t.email.root.pagePadding }

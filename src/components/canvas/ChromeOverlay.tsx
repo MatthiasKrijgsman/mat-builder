@@ -147,7 +147,7 @@ function ChromeFrame({ id, state, overlayRef, scrollerRef }: ChromeFrameProps) {
     if (!node) return null;
 
     const definition = registry.getDefinition(node.type);
-    const label = definition?.getDisplayName?.(node.props) ?? definition?.label ?? node.type;
+    const label = node.name || (definition?.getDisplayName?.(node.props) ?? definition?.label ?? node.type);
     // The name-tag action bar yields to the pinned floating toolbar while
     // inline-editing (both sit at the block's top edge); ring stays
     const showPill = state === "selected" && !isEditing;

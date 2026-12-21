@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Artboard } from "../components/canvas/Artboard.tsx";
 import { useBuilderContext } from "../react/context.ts";
 import { useBuilderState, useLabels } from "../react/hooks.ts";
 import type { EmailBlockOverride } from "./types.ts";
+import { emailHtmlBytes } from "./check.ts";
+import { darkColorFor, forceColorScheme, type EmailDarkColors } from "./dark-mode.ts";
 
 /*
  * EmailPreview — see docs/06 §Preview mode. Shows the truth: the real
@@ -64,6 +66,21 @@ export interface EmailPreviewProps {
      * with the export automatically.
      */
     blocks?: readonly EmailBlockOverride[];
+    /**
+     * Called after each render with the exported HTML, the plain-text variant
+     * and the HTML's size in bytes — what a size warning or a "copy HTML"
+     * action needs (docs/06 §Checks). The HTML is the export itself, without
+     * the preview's own scrollbar styling.
+     */
+    onRender?: (rendered: { html: string; text: string; bytes: number }) => void;
+    /**
+     * Which version of an email with "Custom dark colors" the preview shows
+     * (docs/06 §Dark mode): its dark rules pinned off ("light", the default)
+     * or on ("dark"), whatever the viewer's own system is set to. No effect
+     * on an email without a dark version — the preview cannot imitate a mail
+     * client's own recoloring.
+     */
+    colorScheme?: "light" | "dark";
 }
 
 export function EmailPreview({
@@ -72,7 +89,15 @@ export function EmailPreview({
     initialHeight = 720,
     debounceMs = 300,
     blocks,
+    onRender,
+    colorScheme = "light",
 }: EmailPreviewProps) {
+    // Latest callback without re-running the render effect when a host passes
+    // a fresh function each render
+    const onRenderRef = useRef(onRender);
+    useEffect(() => {
+        onRenderRef.current = onRender;
+    }, [onRender]);
     const { store, registry } = useBuilderContext();
     const document = useBuilderState((s) => s.document);
     const actions = useBuilderState((s) => s.actions);
@@ -83,6 +108,7 @@ export function EmailPreview({
     // is what makes "is provided" rules resolve to false here.
     const values = useBuilderState((s) => s.previewValues);
     const rootNode = document.blocks[document.rootId];
+    const rootProps = rootNode?.props as { colorScheme?: string; backgroundColor?: unknown; darkColors?: EmailDarkColors } | undefined;
 
     // Composed definitions come off the registry, so a host that registered a
     // composed block gets a faithful preview without wiring anything — the
@@ -97,6 +123,8 @@ export function EmailPreview({
             }));
         return [...composed, ...(blocks ?? [])];
     }, [registry, blocks]);
+    // The export as rendered; the scheme pin is applied on top (below), so
+    // flipping light/dark never costs a render
     const [html, setHtml] = useState<string>("");
     // A render failure is shown by React, never spliced into the srcDoc — the
     // message carries document strings (a root type name, say).
@@ -123,8 +151,9 @@ export function EmailPreview({
                 .then((renderEmail) => renderEmail(document, { values, substituteTokens: true, blocks: renderBlocks }))
                 .then((result) => {
                     if (cancelled) return;
-                    setHtml(withPreviewScrollbar(result.html));
+                    setHtml(result.html);
                     setError(null);
+                    onRenderRef.current?.({ html: result.html, text: result.text, bytes: emailHtmlBytes(result.html) });
                 })
                 .catch((reason: unknown) => {
                     if (!cancelled) setError(reason instanceof Error ? reason.message : String(reason));
@@ -136,6 +165,14 @@ export function EmailPreview({
         };
     }, [document, values, debounceMs, renderBlocks]);
 
+    const shown = useMemo(() => (html ? withPreviewScrollbar(forceColorScheme(html, colorScheme)) : ""), [html, colorScheme]);
+    // In the dark version the frame's paper is the email's dark page color,
+    // not the light one the root block reports
+    const darkPage =
+        colorScheme === "dark" && rootProps?.colorScheme === "custom" && typeof rootProps.backgroundColor === "string"
+            ? { backgroundColor: darkColorFor(rootProps.backgroundColor, "background", rootProps.darkColors) }
+            : undefined;
+
     return (
         <Artboard
             className={`mat-builder-email-preview ${className ?? ""}`}
@@ -146,7 +183,7 @@ export function EmailPreview({
             // Same reason as the Canvas (docs/03 §getArtboardStyle): the email's
             // page background stops at the iframe's content width, so without
             // this the frame's own paper shows in the scrollbar's gutter.
-            frameStyle={rootNode && registry.getDefinition(rootNode.type)?.getArtboardStyle?.(rootNode.props)}
+            frameStyle={darkPage ?? (rootNode && registry.getDefinition(rootNode.type)?.getArtboardStyle?.(rootNode.props))}
         >
             {error ? (
                 <pre
@@ -161,7 +198,7 @@ export function EmailPreview({
                 // HTML would run as the app. The empty allow-list blocks
                 // scripts, forms and top navigation; the preview needs none of
                 // them (the scrollbar styling above travels inside the srcDoc).
-                <iframe title={t.email.previewTitle} srcDoc={html} sandbox="" className="mat:h-full mat:w-full mat:border-0" />
+                <iframe title={t.email.previewTitle} srcDoc={shown} sandbox="" className="mat:h-full mat:w-full mat:border-0" />
             )}
         </Artboard>
     );

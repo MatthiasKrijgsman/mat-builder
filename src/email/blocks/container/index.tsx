@@ -12,15 +12,16 @@ import {
   SpacingGroup,
 } from "../../../components/style-groups/index.ts";
 import { SIZE_BOX_CLASS, useLabels } from "../../../react/hooks.ts";
+import { defaultLayout, uniformSides } from "../../../style-props/index.ts";
 import { formatLabel, type BuilderLabels } from "../../../react/labels.ts";
 import {
+  containerChildLayout,
   type ContainerDirection,
   emailContainerDefaults,
   emailContainerEditStyles,
   type EmailContainerProps,
   emailContainerSlotStyles,
   MOBILE_BREAKPOINT,
-  rowChildLayout,
 } from "./styles.ts";
 
 /** Leaf types (no containers of their own) — what containers accept besides nesting themselves. */
@@ -42,6 +43,18 @@ export const containerBlock = defineBlock<EmailContainerProps>({
   icon: IconGrid3x3,
   category: "Layout",
   keywords: [ "section", "columns", "group", "wrapper", "row", "stack" ],
+  // "Wrap in container" (Cmd/Ctrl+G) frames the selection in one of these, and
+  // a drop on a block's left or right edge makes a bare row of the two: no
+  // padding of its own, so wrapping does not move anything, and an auto row,
+  // so each block keeps the width it had.
+  wrapper: {
+    rowProps: {
+      direction: "horizontal",
+      columns: "auto",
+      spacing: { padding: uniformSides(0), margin: uniformSides(0) },
+      layout: { ...defaultLayout, gap: 16 },
+    },
+  },
   defaultProps: emailContainerDefaults,
   containers: [
     {
@@ -53,8 +66,10 @@ export const containerBlock = defineBlock<EmailContainerProps>({
       placeholder: "Drop content here",
       getGap: (props) => (props as unknown as EmailContainerProps).layout?.gap,
       getSlotStyle: (props) => emailContainerSlotStyles(props as unknown as EmailContainerProps),
-      // Auto rows: each child's own width sizes its column (docs/06 §Rows)
-      getChildLayout: (props, childProps) => rowChildLayout(props as unknown as EmailContainerProps, childProps),
+      // Auto rows: each child's own width sizes its column (docs/06 §Rows);
+      // stacks and equal rows: the container's alignment places its children
+      getChildLayout: (props, childProps, childType) =>
+        containerChildLayout(props as unknown as EmailContainerProps, childProps, childType),
     },
   ],
   // New containers get Figma-style rows; stored ones without the prop keep
@@ -100,6 +115,14 @@ export const containerBlock = defineBlock<EmailContainerProps>({
             onChange={ (stackOnMobile) => update({ stackOnMobile }) }
           />
         ) }
+        { props.direction === "horizontal" && (props.stackOnMobile ?? true) && (
+          <Fields.ToggleField
+            label={ t.email.container.stackReverse }
+            description={ t.email.container.stackReverseHint }
+            value={ props.stackReverse ?? false }
+            onChange={ (stackReverse) => update({ stackReverse }) }
+          />
+        ) }
       </div>
       <Divider/>
       <SizeGroup value={ props.size } onChange={ (size) => update({ size }) }/>
@@ -112,7 +135,14 @@ export const containerBlock = defineBlock<EmailContainerProps>({
       <Divider/>
       <BackgroundGroup value={ props.background } onChange={ (background) => update({ background }) }/>
       <Divider/>
-      <BorderGroup value={ props.border } onChange={ (border) => update({ border }) }/>
+      <BorderGroup value={ props.border } onChange={ (border) => update({ border }) }>
+        <Fields.ToggleField
+          label={ t.email.container.clip }
+          description={ t.email.container.clipHint }
+          value={ props.clip ?? false }
+          onChange={ (clip) => update({ clip }) }
+        />
+      </BorderGroup>
       <Divider/>
       <SpacingGroup value={ props.spacing } onChange={ (spacing) => update({ spacing }) }/>
       <Divider/>

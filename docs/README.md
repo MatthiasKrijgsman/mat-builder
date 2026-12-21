@@ -34,7 +34,7 @@ Research and architecture design for `@matthiaskrijgsman/mat-builder`: a drag-an
 | Package shape | Single package with subpath exports: `.` (editor), `./email` (block preset), `./email/render` (server-safe renderer), `./style` |
 | Consumer entry point | Two layers: `<BuilderShell>` (`.`) is the assembled editor — provider, docked layout, panels, saving; `<EmailBuilder>` (`./email`) is that plus the preset, preview mode and the Edit/Preview toggle. Every part stays individually exported, so custom layouts keep composing `<BuilderProvider>` (04 §Shell) |
 | UI primitives | `@matthiaskrijgsman/mat-ui` (peer dependency); editor chrome themable via `--mat-builder-*` CSS tokens |
-| v1 scope | Undo/redo **in** v1; multi-select and copy/paste deferred |
+| v1 scope | Undo/redo **in** v1; copy/paste, wrap/unwrap and drop-beside added since (04 §Keyboard, 05 §Drop beside); multi-select deferred |
 | Conditional blocks | Rules live on `BlockNode.visibility` (a node field, so every block has it); resolved **at render time** — `renderEmail(doc, { values })` omits blocks whose rules fail — or, for a host that compiles once and lets the ESP personalise, emitted in the host's template syntax through `renderEmail(doc, { conditionals: { wrap } })` (06 §Conditional visibility). The library assumes no syntax of its own for either tokens or conditionals |
 | DnD engine | Atlassian Pragmatic drag and drop |
 
