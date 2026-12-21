@@ -40,6 +40,7 @@ export function materializeBlock(
     };
     // Absent = always visible, so only stamp the field when the spec carries it.
     if (spec.visibility) node.visibility = spec.visibility;
+    if (spec.name) node.name = spec.name;
     for (const container of definition.containers ?? []) {
         node.children[container.name] = [];
     }

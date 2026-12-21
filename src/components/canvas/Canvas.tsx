@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { isBuilderDrag } from "../../dnd/drag-data.ts";
 import { useBuilderContext } from "../../react/context.ts";
 import { useBuilderState } from "../../react/hooks.ts";
+import { useBuilderClipboard } from "../../react/clipboard.ts";
 import { useBuilderKeyboard } from "../../react/keyboard.ts";
 import { pressStartedInInlineEditor, trackPressOrigin } from "../inline/focus.ts";
 import { Artboard } from "./Artboard.tsx";
@@ -36,6 +37,7 @@ export function Canvas({ className, artboardWidth = 600, artboardHeight = 720 }:
     const isRootSelected = useBuilderState((s) => s.selectedId === s.document.rootId);
     const actions = useBuilderState((s) => s.actions);
     const onKeyDown = useBuilderKeyboard();
+    const clipboard = useBuilderClipboard();
     const scrollRef = useRef<HTMLDivElement>(null);
     // Mount-time read (no subscription — the Artboard owns its size while
     // mounted): a size the user dragged on another surface carries over.
@@ -70,6 +72,9 @@ export function Canvas({ className, artboardWidth = 600, artboardHeight = 720 }:
             // clicking anywhere inside focuses it natively.
             tabIndex={-1}
             onKeyDown={onKeyDown}
+            onCopy={clipboard.onCopy}
+            onCut={clipboard.onCut}
+            onPaste={clipboard.onPaste}
             onPointerDownCapture={(event) => trackPressOrigin(event.target)}
             // Blocks stop propagation, so this is empty-area only — except a
             // text drag released outside its editor, whose click lands on the

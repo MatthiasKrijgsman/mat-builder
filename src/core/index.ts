@@ -29,8 +29,14 @@ export {
     moveBlock,
     updateProps,
     setVisibility,
+    setName,
+    BLOCK_NAME_MAX,
     removeBlock,
     duplicateBlock,
+    wrapBlock,
+    unwrapBlock,
+    findWrapperType,
+    getUnwrapError,
     setDocument,
 } from "./commands.ts";
 export {

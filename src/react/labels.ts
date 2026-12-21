@@ -33,6 +33,7 @@ export const DEFAULT_LABELS = {
     layers: {
         root: "Root",
         shownConditionally: "Shown conditionally",
+        rename: "Rename",
         collapse: "Collapse",
         expand: "Expand",
     },
@@ -42,6 +43,8 @@ export const DEFAULT_LABELS = {
         settingsFailed: "The settings for this block could not be rendered: {message}",
         duplicate: "Duplicate block",
         delete: "Delete block",
+        wrap: "Wrap in a container",
+        unwrap: "Unwrap: keep the children, remove this container",
     },
     canvas: {
         dropContentHere: "Drop content here",

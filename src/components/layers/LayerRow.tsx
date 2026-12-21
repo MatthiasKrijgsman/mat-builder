@@ -13,6 +13,7 @@ import { canDropAt } from "../../core/commands.ts";
 import type { BlockRegistry } from "../../core/registry.ts";
 import type { BlockId, BlockLocation, BuilderDocument } from "../../core/types.ts";
 import { hasVisibilityRules, visibilityDevices } from "../../core/visibility.ts";
+import { BLOCK_NAME_MAX } from "../../core/commands.ts";
 import { isBuilderDrag, makeMoveBlockDrag } from "../../dnd/drag-data.ts";
 import { setChipDragPreview } from "../../dnd/preview.ts";
 import { dragBlockType, type DragLike, resolveCombineLocation } from "../../dnd/resolve.ts";
@@ -83,7 +84,11 @@ export function LayerRow({ id, depth, location }: LayerRowProps) {
   const [ instruction, setInstruction ] = useState<Instruction | null>(null);
 
   const definition = registry.getDefinition(node?.type ?? "");
-  const label = (node && definition?.getDisplayName?.(node.props)) ?? (node && t.blocks[node.type]?.label) ?? definition?.label ?? node?.type ?? "";
+  // The author's own name wins; otherwise the block describes itself
+  const label = node?.name || ((node && definition?.getDisplayName?.(node.props)) ?? (node && t.blocks[node.type]?.label) ?? definition?.label ?? node?.type ?? "");
+  // Double-click the label to rename (Figma): an inline field, committed on
+  // Enter or blur and abandoned on Escape. Emptying it clears the name.
+  const [ renaming, setRenaming ] = useState(false);
   const canDrag = Boolean(location) && definition?.canDrag !== false;
 
   // Icon tint matches the block's palette tile (shared assignment, ./tints.ts).
@@ -220,7 +225,45 @@ export function LayerRow({ id, depth, location }: LayerRowProps) {
           <span className="mat:shrink-0" style={ { width: GLYPH_PX, height: GLYPH_PX } } aria-hidden/>
         ) }
         { Icon && <Icon className="mat:size-4 mat:shrink-0" style={ { color: iconColor } }/> }
-        <span className="mat:min-w-0 mat:flex-1 mat:truncate mat:font-medium" style={ { color: labelColor } }>{ label }</span>
+        { renaming ? (
+          <input
+            autoFocus
+            aria-label={ t.layers.rename }
+            defaultValue={ node?.name ?? "" }
+            placeholder={ label }
+            maxLength={ BLOCK_NAME_MAX }
+            className="mat:min-w-0 mat:flex-1 mat:rounded mat:border-none mat:bg-transparent mat:px-1 mat:text-sm mat:font-medium mat:font-(family-name:--font-family-base) mat:outline-1"
+            style={ { color: labelColor, outlineStyle: "solid", outlineColor: "var(--mat-builder-color-drop-indicator)" } }
+            onClick={ (event) => event.stopPropagation() }
+            onDoubleClick={ (event) => event.stopPropagation() }
+            onFocus={ (event) => event.currentTarget.select() }
+            onBlur={ (event) => {
+              actions.setName(id, event.currentTarget.value);
+              setRenaming(false);
+            } }
+            onKeyDown={ (event) => {
+              // The tree's own shortcuts (Delete, arrows) must not fire while typing
+              event.stopPropagation();
+              if (event.key === "Enter") event.currentTarget.blur();
+              if (event.key === "Escape") {
+                event.currentTarget.value = node?.name ?? "";
+                event.currentTarget.blur();
+              }
+            } }
+          />
+        ) : (
+          <span
+            className="mat:min-w-0 mat:flex-1 mat:truncate mat:font-medium"
+            style={ { color: labelColor } }
+            title={ t.layers.rename }
+            onDoubleClick={ (event) => {
+              event.stopPropagation();
+              setRenaming(true);
+            } }
+          >
+            { label }
+          </span>
+        ) }
         { /* A block that only renders for some recipients looks identical to
              every other one on the canvas — the tree is where that reads. */ }
         { ((features.visibility && hasVisibilityRules(node.visibility)) ||

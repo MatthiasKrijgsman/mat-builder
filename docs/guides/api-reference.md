@@ -232,6 +232,9 @@ Full walkthrough in the [cookbook](custom-blocks.md).
 | `createRegistry(definitions)` | `BlockRegistry` — throws on duplicate types |
 | `mergeBlockDefinitions(base, extra?)` | replace-by-type, keeping palette order |
 | `canDropAt(document, registry, childType, at, movingId?)` | `boolean` |
+| `findWrapperType(document, registry, id)` | the block type "Wrap in container" would use for `id` (the first definition with `wrapper: true` that fits), or `null` |
+| `getUnwrapError(document, registry, id)` | why a block cannot be dissolved into its children, or `null` when it can |
+| `BLOCK_NAME_MAX` | longest name a block may carry (`BlockNode.name`) |
 
 `BlockRegistry` — `definitions`, `getDefinition(type)`, `has(type)`. `AnyBlockDefinition` is `BlockDefinition<any>`.
 
@@ -295,7 +298,7 @@ Surface styles used by the shell, exported so a custom layout can match: `docked
 | `useDocumentSave(options)` | `SaveController` |
 | `useShellSave()` | `SaveController` — the shell's own controller, for components rendered inside `<BuilderShell>`/`<EmailBuilder>` (a top-bar slot, a replacement bar); throws outside a shell |
 
-**`EditorActions`** — `select`, `hover`, `setArtboardSize`, `startEditing`, `stopEditing`, `setDrag`, `setExpanded`, `toggleExpanded`, `revealBlock`, `insertBlock(spec \| type, at)`, `moveBlock`, `updateProps`, `setVisibility`, `setPreviewValue`, `setPreviewValues`, `removeBlock`, `duplicateBlock`, `loadDocument`, `undo`, `redo`.
+**`EditorActions`** — `select`, `hover`, `setArtboardSize`, `startEditing`, `stopEditing`, `setDrag`, `setExpanded`, `toggleExpanded`, `revealBlock`, `insertBlock(spec \| type, at)`, `moveBlock`, `updateProps`, `setVisibility`, `setPreviewValue`, `setPreviewValues`, `removeBlock`, `duplicateBlock`, `wrapBlock(id, type?, props?)`, `unwrapBlock(id)`, `setName(id, name)`, `loadDocument`, `undo`, `redo`.
 
 **`SaveController`** — `status` (`SaveStatus`), `dirty`, `saving`, `error`, `enabled`, `save()`, `onDocumentChange(document)`.
 `SaveStatus` = `"idle" | "dirty" | "saving" | "saved" | "error"`.

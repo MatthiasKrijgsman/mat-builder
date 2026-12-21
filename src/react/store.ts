@@ -5,15 +5,20 @@ import {
     duplicateBlock,
     findAncestors,
     findLocation,
+    findWrapperType,
+    getUnwrapError,
     insertBlock,
     moveBlock,
     loadDocument,
     recordHistory,
     redo,
     removeBlock,
+    setName,
     setVisibility,
     undo,
+    unwrapBlock,
     updateProps,
+    wrapBlock,
 } from "../core/index.ts";
 import type { BlockRegistry } from "../core/registry.ts";
 import type {
@@ -117,6 +122,17 @@ export interface EditorActions {
     removeBlock(id: BlockId): boolean;
     /** Clones the block after itself and selects the clone; null when refused */
     duplicateBlock(id: BlockId): BlockId | null;
+    /**
+     * Wraps the block in a new container block and keeps the block selected;
+     * returns the wrapper's id, or null when refused. `type` defaults to the
+     * first registered `wrapper` definition that fits (`findWrapperType`).
+     */
+    wrapBlock(id: BlockId, type?: string, props?: Record<string, unknown>): BlockId | null;
+    /** Dissolves the block into its children (they take its place) and selects
+     * the first of them; false when refused */
+    unwrapBlock(id: BlockId): boolean;
+    /** Sets the author's name for a block; empty clears it. History-coalesced per block. */
+    setName(id: BlockId, name: string): void;
     /** Load/replace as a user action: migrates, repairs (reporting through
      * `onDocumentIssues`), validates (throws when nothing can be rebuilt),
      * records history */
@@ -367,6 +383,47 @@ export function createEditorStore(options: CreateEditorStoreOptions): EditorStor
                     commitDocument(document, history);
                     select(blockId);
                     return blockId;
+                },
+
+                wrapBlock: (id, type, props) => {
+                    const state = get();
+                    const wrapperType = type ?? findWrapperType(state.document, registry, id);
+                    if (!wrapperType || !registry.has(wrapperType)) return null;
+                    let result: { document: BuilderDocument; blockId: BlockId };
+                    try {
+                        result = wrapBlock(state.document, { id, type: wrapperType, props }, registry);
+                    } catch {
+                        return null; // refused: the parent or the wrapper does not take it
+                    }
+                    const history = recordHistory(state.history, snapshot(), { timestamp: now() });
+                    commitDocument(result.document, history);
+                    set({ expanded: new Set([...get().expanded, result.blockId]) });
+                    select(id);
+                    return result.blockId;
+                },
+
+                unwrapBlock: (id) => {
+                    const state = get();
+                    if (getUnwrapError(state.document, registry, id) !== null) return false;
+                    const first = Object.values(state.document.blocks[id].children).flat()[0] ?? null;
+                    const parent = findLocation(state.document, id)?.parentId ?? null;
+                    const history = recordHistory(state.history, snapshot(), { timestamp: now() });
+                    commitDocument(unwrapBlock(state.document, { id }, registry), history);
+                    select(first ?? parent);
+                    return true;
+                },
+
+                setName: (id, name) => {
+                    const state = get();
+                    const node = state.document.blocks[id];
+                    if (!node) return;
+                    const next = setName(state.document, { id, name });
+                    if (next.blocks[id].name === node.name) return;
+                    const history = recordHistory(state.history, snapshot(), {
+                        timestamp: now(),
+                        coalesceKey: `setName:${id}`,
+                    });
+                    commitDocument(next, history);
                 },
 
                 loadDocument: (next) => {

@@ -20,7 +20,7 @@ export { createDocument, loadDocument, migrateDocument, repairDocument, validate
 export { safeUrl } from "./core/safe-url.ts";
 export { walkDocument, findLocation, findAncestors, isDescendant } from "./core/traversal.ts";
 export type { WalkContext, WalkVisitor } from "./core/traversal.ts";
-export { canDropAt } from "./core/commands.ts";
+export { canDropAt, findWrapperType, getUnwrapError, BLOCK_NAME_MAX } from "./core/commands.ts";
 // Conditional visibility — the rule vocabulary and its evaluator (docs/06).
 // Also exported from ./email/render, so backends never import the client entry.
 export {

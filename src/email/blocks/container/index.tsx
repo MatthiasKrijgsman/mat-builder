@@ -42,6 +42,8 @@ export const containerBlock = defineBlock<EmailContainerProps>({
   icon: IconGrid3x3,
   category: "Layout",
   keywords: [ "section", "columns", "group", "wrapper", "row", "stack" ],
+  // "Wrap in container" (Cmd/Ctrl+G) frames the selection in one of these
+  wrapper: true,
   defaultProps: emailContainerDefaults,
   containers: [
     {

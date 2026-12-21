@@ -4,6 +4,7 @@ import { isBuilderDrag } from "../../dnd/drag-data.ts";
 import { scrollBlockIntoView } from "../../react/canvas-scroll.ts";
 import { useBuilderContext } from "../../react/context.ts";
 import { useBuilderState } from "../../react/hooks.ts";
+import { useBuilderClipboard } from "../../react/clipboard.ts";
 import { useBuilderKeyboard } from "../../react/keyboard.ts";
 import { LayerRow } from "./LayerRow.tsx";
 
@@ -25,6 +26,7 @@ export function LayersPanel({ className }: LayersPanelProps) {
     const rootId = useBuilderState((s) => s.document.rootId);
     const selectedId = useBuilderState((s) => s.selectedId);
     const handleKeyDown = useBuilderKeyboard({ surface: "layers" });
+    const clipboard = useBuilderClipboard();
     const scrollRef = useRef<HTMLDivElement>(null);
 
     // ↑/↓ walks the tree, which is a selection made in this panel just as much
@@ -62,6 +64,9 @@ export function LayersPanel({ className }: LayersPanelProps) {
                 ref={scrollRef}
                 tabIndex={-1}
                 onKeyDown={onKeyDown}
+                onCopy={clipboard.onCopy}
+                onCut={clipboard.onCut}
+                onPaste={clipboard.onPaste}
                 className="mat:min-h-0 mat:flex-1 mat:overflow-y-auto mat:p-1 mat:outline-none"
             >
                 <LayerRow id={rootId} depth={0} />
