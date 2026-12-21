@@ -2,6 +2,31 @@
 
 Breaking changes are allowed while on `0.x` and are listed here per release.
 
+## 0.6.0 — 2026-12-21
+
+An audit of the email builder against its goal — a Figma-like model whose output matches the canvas. Parent-owned alignment, image fit and clipping, mobile and dark-mode control, pre-send checks, and the editing commands a design tool is expected to have. Nothing here was verified in real Outlook, Gmail, Yahoo or Apple Mail: canvas and export were measured against each other in Chromium, and client support checked against caniemail data.
+
+**Breaking:**
+- **The output markup changes.** The export opens with `<!DOCTYPE html>` instead of XHTML 1.0 Transitional (which made small-text paragraphs a few px shorter per line in clients that honour it). Buttons are a plain padded anchor with a VML shape for Outlook — react-email's `<Button>` is gone — and are a few px taller: their height now follows their own line height, as on the canvas. A container's fixed height is the whole box (it grew by the padding). Row gaps sit on an element inside each column (`mb-stack-pad`) instead of on the column. Children narrower than their container sit in an alignment cell. The head always carries a viewport meta. Anything that parses or post-processes the HTML should be re-checked.
+- **New images and buttons align to their container** (`layout.horizontal: "auto"`) instead of centring / starting on their own. Stored documents carry explicit values and render unchanged; a composed block's spec that relied on the image's centred default shifts to the start.
+- **`rowChildLayout` and `rowChildProps` are renamed** `containerChildLayout(parent, childProps, childType)` and `containerChildProps`, and cover stacks and equal rows as well as auto rows.
+- **Outlook.com dark-mode rules** are written as two separate rules per color (`[data-ogsc] .x {…} [data-ogsb] .x {…}`) instead of `[data-ogsb] .x, .x[data-ogsb]`, a selector form the webmail does not honour.
+- "Stretch" alignment and "Fill" height are no longer offered, and the canvas no longer stretches a row's columns for a stored `"stretch"`: no email client could honour either.
+- `HorizontalAlign` gains `"auto"`; `BuilderFeatures` resolves to `{ visibility, deviceVisibility }`; `specFromSubtree` carries `name`.
+
+**Changes:**
+- **Alignment (docs/06 §Alignment)**: a container's horizontal alignment places every child narrower than it — Fixed, Percent or Hug — in a stack and in an equal row's cells, on the canvas and in the output (a cell `align` plus an Outlook ghost table). Images and buttons follow it through `"auto"`; any other value overrides. `LayoutGroup` takes `self` for a block that aligns itself. Fixed-width containers shrink on narrow screens (`max-width: 100%`).
+- **Images**: Crop / Fit / Stretch (`fit`) once the height is fixed. New images crop; stored ones keep their stretch. Outlook gets no height attribute for the first two, so it never distorts.
+- **Containers**: "Clip content" (`clip`), so a flush picture follows rounded corners. Background images gain corner positions, and keep their ratio in Outlook for cover/contain.
+- **Divider**: line style, and a fixed or percent width placed by its container.
+- **Email root**: preview text, title and language (`previewText`, `title`, `lang`); shared text styles — link color and underline, heading font and weight (`textStyles`, `<RichText theme>`).
+- **Mobile**: device visibility per block — all screens, desktop only or mobile only (`BlockVisibility.devices`, a "Show on" control; `features.deviceVisibility`, off in the core and on in `<EmailBuilder>`). Rows can stack last-first (`stackReverse`).
+- **Dark mode (docs/06 §Dark mode)**: the root's `colorScheme` is one of three policies — `"light"` (still the default), `"auto"`, or `"custom"`, which ships a dark version of the email. Every inline text, background and border color gets a dark counterpart, the author's (`darkColors`) or a suggested partial inversion, under `prefers-color-scheme` and Outlook.com's markers; the inspector lists the colors the email actually uses. Images take a dark-mode picture (`darkSrc`). The preview can be pinned to either version (`<EmailPreview colorScheme>`, `<PreviewSchemeToggle>`). Reaches Apple Mail, Outlook.com and the Outlook apps; Gmail, classic Outlook, Yahoo and AOL show the light design their own way. Opt-in and experimental: `gmailButtonFix` keeps white-label buttons as designed in Gmail's dark mode — not verified on a device.
+- **Checks (docs/06 §Checks)**: `checkEmailDocument` — images without a source or alt text, buttons without a link or still on the placeholder, a missing preview text — and the rendered size against Gmail's ~102 KB clipping limit, shown beside the preview (`<EmailChecksPanel>`, `<EmailPreview onRender>`).
+- **Yahoo and AOL**: rows no longer depend on `box-sizing`, which both strip — columns with a gap wrapped there. A fixed-width button states its content width.
+- **Editing**: copy, cut and paste of a block's subtree, across tabs and documents; wrap in a container and unwrap (`Cmd/Ctrl+G`, `Shift+Cmd/Ctrl+G`, inspector buttons; a definition opts in with `wrapper`); blocks can be named (`BlockNode.name`, double-click a layer); dropping on a block's left or right edge puts the two side by side in a new row (`wrapper: { rowProps }`). New `EditorActions`: `wrapBlock`, `unwrapBlock`, `placeBeside`, `setName`.
+- A hug button's width is estimated from per-glyph widths instead of a flat 0.62em per character.
+
 ## 0.5.0 — 2026-10-16
 
 A media library seam: the host's own image picker, offered by every image field. Additive — no breaking changes.
