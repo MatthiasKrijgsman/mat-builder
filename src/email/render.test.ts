@@ -1174,11 +1174,16 @@ describe("keep light colors (docs/06 §Dark mode)", () => {
         // The body's background got a class and a rule
         const body = /<body[^>]*>/.exec(html)?.[0] ?? "";
         const bg = /class="([^"]*)"/.exec(body)?.[1].split(" ").find((name) => name.startsWith("mb-lb"));
-        expect(bg && html.includes(`[data-ogsb] .${bg}, .${bg}[data-ogsb] { background-color: #FFFFFF !important; }`)).toBe(true);
+        // Under EITHER Outlook.com marker, as two separate rules: the webmail
+        // only honours a bare attribute selector, and one rejected selector
+        // must not take the other with it
+        expect(bg && html.includes(`[data-ogsc] .${bg} { background-color: #FFFFFF !important; }`)).toBe(true);
+        expect(bg && html.includes(`[data-ogsb] .${bg} { background-color: #FFFFFF !important; }`)).toBe(true);
+        expect(html).not.toMatch(/\.mb-l[cb]\d+\[data-ogs/);
         // …and so did the text colors (the button label's white, say)
-        expect(html).toMatch(/\[data-ogsc\] \.mb-lc\d+, \.mb-lc\d+\[data-ogsc\] \{ color: #ffffff !important; \}/);
-        // One rule per distinct color, however many elements share it
-        const rules = html.match(/\[data-ogs[cb]\] \.mb-l[cb]\d+/g) ?? [];
+        expect(html).toMatch(/\[data-ogsc\] \.mb-lc\d+ \{ color: #ffffff !important; \}/);
+        // One rule pair per distinct color, however many elements share it
+        const rules = html.match(/\[data-ogsc\] \.mb-l[cb]\d+/g) ?? [];
         expect(new Set(rules).size).toBe(rules.length);
     });
 

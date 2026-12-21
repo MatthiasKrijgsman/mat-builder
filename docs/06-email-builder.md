@@ -16,11 +16,11 @@ Style props are the shared **style groups** (03 §Style props): `size`, `backgro
 
 | Block | Containers | Output mapping (react-email) | Style groups | Bespoke props |
 |---|---|---|---|---|
-| `email-root` (hidden) | `main` (vertical; `onCreate` seeds one white container, so new documents never start empty) | `Html > Head > Body > Container` | spacing (padding → Body; keeps page bg visible on narrow screens), typography (base, no align) | previewText, title, lang ([Head and inbox metadata](#head-and-inbox-metadata)), textStyles ([Text styles](#text-styles)), backgroundColor (page — content backgrounds belong to containers, so there is no separate "content background"), contentWidthMode + contentWidth (the page's own width field: fixed px or full bleed — the two modes an email page has; no percent/hug, since the page has nothing to be a fraction of and nothing outside it to hug) |
+| `email-root` (hidden) | `main` (vertical; `onCreate` seeds one white container, so new documents never start empty) | `Html > Head > Body > Container` | spacing (padding → Body; keeps page bg visible on narrow screens), typography (base, no align) | previewText, title, lang ([Head and inbox metadata](#head-and-inbox-metadata)), textStyles ([Text styles](#text-styles)), colorScheme, darkColors, gmailButtonFix ([Dark mode](#dark-mode)), backgroundColor (page — content backgrounds belong to containers, so there is no separate "content background"), contentWidthMode + contentWidth (the page's own width field: fixed px or full bleed — the two modes an email page has; no percent/hug, since the page has nothing to be a fraction of and nothing outside it to hug) |
 | `container` | `content` (direction-driven: vertical stacks, horizontal lays children out as equal-width columns — Figma-style; replaced the earlier `section`/`columns` pair) | vertical: `Section` (a fixed height or off-top vertical align adds a single `Row > Column` cell so `height`/`vertical-align` land on a td); horizontal: `Section > Row > Column` per direct child, equal-split widths | size (width + height), background, border, spacing, effects, layout (horizontal + vertical + gap) | direction (`"vertical"` \| `"horizontal"`, TabButtons toggle in the inspector), columns, stackOnMobile, stackReverse, clip (Figma's "Clip content": `overflow: hidden`, repeated with the corner radius on the content cell) |
 | `text` | — | `Markdown` (both renders — parity for free) | layout (vertical self-align), spacing, effects | text as **markdown** (headings/bold/italic/links/lists via the inspector's Lexical editor — there is no separate heading block) |
 | `button` | — | a padded `<a>` (+ a VML `v:roundrect` for Outlook) | size (width), background, border, typography, spacing (padding = inner, margin = outer), layout (horizontal + vertical self-align), effects | label, href |
-| `image` | — | `Img` (+ optional `Link` wrapper) | size (width + height), border, spacing (padding only), effects, layout (horizontal: `"auto"` follows the container, else a self-alignment via auto margins; + vertical self-align) | src, alt, href, fit (`"cover"` \| `"contain"` \| `"fill"` once the height is fixed: `object-fit`) |
+| `image` | — | `Img` (+ optional `Link` wrapper) | size (width + height), border, spacing (padding only), effects, layout (horizontal: `"auto"` follows the container, else a self-alignment via auto margins; + vertical self-align) | src, alt, href, darkSrc (the picture shown in dark mode, under custom dark colors), fit (`"cover"` \| `"contain"` \| `"fill"` once the height is fixed: `object-fit`) |
 | `divider` | — | `Hr` | size (width: full, fixed or percent — a shorter rule is placed by its container), spacing (margin only) | color, thickness, lineStyle (solid/dashed/dotted) |
 | `spacer` | — | fixed-height `Section` | — | height |
 | `table` + `table-row` + `table-cell` (rows/cells hidden) | `table.rows` (`slotAs: "tbody"`, accepts `table-row`), `table-row.cells` (`slotAs: "none"`, `emptyAs: "td"`, accepts `table-cell`), `table-cell.content` (accepts the leaves + `container` + `table`) | raw `<table><tbody><tr><td>` — the canvas emits the same tree; separate borders + zero spacing (collapse would disable border-radius), every cell draws right+bottom, first row/column adds top/left, corner cells carry the radii so fills clip inside the frame | table: background (none/solid), border, spacing, effects | table: tableLayout, borderMode, cellPadding, stripe; row: variant (body/header/footer), background, minHeight; cell: background, padding, align, verticalAlign, width, colSpan, rowSpan |
@@ -243,13 +243,48 @@ Output: the walker's `merge-tag` case emits the literal token as escaped text, w
 
 ## Dark mode
 
-Mail clients recolor emails in dark mode on their own terms, and no email can switch that off everywhere. The root's **Keep light colors in dark mode** option (`colorScheme`) is on by default: `"light"`, which a document stored without the prop also reads as. `"auto"` leaves it to each client. When on, it asks as firmly as the HTML allows. `renderEmail` then runs `applyLightOnly` (`src/email/light-only.ts`) on the output:
+Mail clients recolor emails in dark mode on their own terms, and no email can switch that off everywhere. What each does, and what an email can do about it (Litmus's February 2025 chart and caniemail; none of it re-tested here on real clients):
 
-- **`color-scheme: light only`**: the `color-scheme` and `supported-color-schemes` meta tags plus a `:root` rule. Apple Mail on macOS and iOS honours it and shows the email as designed.
-- **Outlook.com overrides.** Outlook.com recolors partially and marks each element it changed with `data-ogsc` (text) or `data-ogsb` (background). Every inline `color` and `background-color` in the output gets a class naming its value (`mb-lc<n>`, `mb-lb<n>`), and the head gets one `!important` rule per distinct value on those markers, restoring the original.
-- **Not covered:** the Gmail apps (iOS inverts fully, Android partially) and classic Outlook for Windows invert regardless, and Outlook's mobile apps largely do. The known tricks (solid `background-image` fills, which Gmail leaves alone, and CSS blend modes for text) are fragile, and a preserved background under inverted text becomes unreadable, so none are applied. Gmail web, Yahoo, AOL and Samsung Mail do not recolor HTML emails at all.
+| Client | In dark mode | Reachable through |
+|---|---|---|
+| Apple Mail (macOS, iOS) | leaves a designed email alone | `color-scheme`, `@media (prefers-color-scheme)` — fully |
+| Outlook.com, Outlook iOS/Android | recolors low-contrast elements, marking each with `data-ogsc` (text) / `data-ogsb` (background) | rules under those markers (image swaps only for linked images) |
+| Outlook for Mac | partial recolor | the media query, partly |
+| Gmail web, Yahoo, AOL | no change (Yahoo and AOL strip the media query) | — |
+| Gmail Android / iOS | partial / near-full inversion | nothing, bar the button fix below |
+| Classic Outlook for Windows | full inversion | nothing |
 
-The pass runs on the prettified HTML before the Outlook conditional comments are expanded, so VML markup keeps its own colors. It is a string pass over React's output, which always double-quotes `style`.
+The root's `colorScheme` picks one of three policies (the inspector's **Dark mode** group, `DarkModeGroup`):
+
+- **`"light"` — Keep light colors**, the default, and what a document stored without the prop reads as. `renderEmail` runs `applyLightOnly` (`src/email/light-only.ts`): the `color-scheme` / `supported-color-schemes` meta tags and a `:root` rule say `light only`, which Apple Mail honours; and every inline `color` and `background-color` gets a class naming its value (`mb-lc<n>`, `mb-lb<n>`) with an `!important` rule restoring it under Outlook.com's markers.
+- **`"auto"` — Let the mail client decide.** Nothing is added.
+- **`"custom"` — Custom dark colors.** The email ships a dark version of itself (`applyDarkColors`, `src/email/dark-mode.ts`), below.
+
+Both passes run on the prettified HTML before the Outlook conditional comments are expanded, so VML markup keeps its own colors. They are string passes over React's output, which always double-quotes `style`; the color scan they share is `src/email/color-classes.ts`.
+
+**Outlook.com's selectors.** It only honours an attribute selector standing alone or on an element type — `.class[data-ogsb]` never matches. So every rule is written as "under any element Outlook touched", once per marker and as *separate* rules (`outlookDarkRules`): one selector the webmail rejects must not take the other with it. (The light-only pass used to emit `[data-ogsb] .x, .x[data-ogsb]` as one selector list.)
+
+### Custom dark colors
+
+Every distinct inline color in the output — text, background and border (`readColor`: the builder writes each border as width, style, color) — gets a dark counterpart and a class (`mb-dc<n>`, `mb-db<n>`, `mb-dk<n>`). The dark values ship under `@media (prefers-color-scheme: dark)`, with `color-scheme: light dark` declared, and again under Outlook.com's markers. A color whose counterpart is itself gets no class and no rule. Gmail, classic Outlook, Yahoo and AOL never see any of it and treat the light design as they treat any email.
+
+- **The palette** is the root's `darkColors`: per kind, the light color as the output writes it (`colorKey`: lowercase, no whitespace) → the author's dark color. Per kind, because one color does two jobs: a white fill and a white label want different counterparts.
+- **Suggested colors** fill every gap (`suggestDarkColor`): a *partial* inversion that stays readable without knowing what sits on what. Light fills darken — keeping their order, so a white card still lifts off a grey page — dark text lightens, light strokes dim, each keeping its hue and alpha; anything already suited to a dark page (a dark or brand fill, a white label) is left alone. A full inversion would turn a dark button light under its still-white label.
+- **The limit**: the palette maps a *color*, not a place. The same white used as a label on two differently treated fills cannot get two counterparts. Gradient and image backgrounds are not mapped.
+- **The inspector** lists the colors the email actually uses, read off a real render (`collectDocumentColors`, loaded on demand like the preview's renderer), each with its dark color and a reset back to the suggestion.
+
+**Images.** An image's `darkSrc` is the picture shown in dark mode — a light logo for a dark page. Only under `"custom"`: it ships next to the light one, hidden *inline* (`display: none; max-height: 0; overflow: hidden; mso-hide: all`) and inside an `[if !mso]` comment, and the same dark rules reveal it and hide the light picture (`mb-dark-img`, `mb-light-img`). A client that reads neither rule only ever shows the light picture. For pictures that cannot be swapped, the design-side answers still apply: a light outline or glow on a transparent logo, or a solid shape behind it.
+
+**Preview.** `<EmailPreview colorScheme>` pins the dark rules off (`"light"`, the default) or on (`forceColorScheme` rewrites the media query), whatever the viewer's own system is set to, and `<PreviewSchemeToggle>` — above the checks, shown only for an email with custom dark colors — flips it without a re-render. It shows the email's *own* dark version; what a client does to an email by itself cannot be previewed.
+
+### The Gmail button fix (experimental)
+
+The one thing known to survive Gmail's recoloring is white text on a solid fill (Rémi Parmentier's blend-mode technique, 2021). The root's `gmailButtonFix`, off unless set, applies it to every button with a white, opaque label on a solid fill:
+
+- the fill is repeated as a one-color `linear-gradient`, which Gmail does not treat as a background color and leaves alone;
+- the label sits in two wrappers, each black with a blend mode (`screen` outside, `difference` inside), which turn whatever Gmail made of the white text back into white. The rules are scoped `u + .mb-body`: Gmail replaces the doctype with a `<u>` element, so they match nowhere else.
+
+White only — any other color shifts under the blend. It needs `<style>`, so the Gmail apps on a non-Google account get neither half and recolor as they always did. Under `"custom"` the dark rules drop the protective gradient (`mb-gf`), which would otherwise paint over a dark fill. **Not verified on a device**: it rests on undocumented behaviour, and if Gmail changes how it recolors, a label could end up dark on its preserved fill. It is limited to buttons for that reason — a container's text is not reliably all white, and protecting a fill whose text still inverts makes it unreadable.
 
 ## Conditional visibility
 

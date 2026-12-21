@@ -68,6 +68,12 @@ export const imageBlock = defineBlock<EmailImageProps>({
                 />
                 <Fields.TextField label={t.email.image.altText} value={props.alt} onChange={(alt) => update({ alt })} />
                 <Fields.TextField label={t.email.image.link} value={props.href} onChange={(href) => update({ href })} />
+                <Fields.ImageField
+                    label={t.email.image.darkImage}
+                    description={t.email.image.darkImageHint}
+                    value={props.darkSrc}
+                    onChange={(darkSrc) => update({ darkSrc })}
+                />
             </div>
             <Divider />
             {/* No "full" height — for an <img> it degrades to auto, i.e. the same as hug */}

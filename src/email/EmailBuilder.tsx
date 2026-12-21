@@ -7,6 +7,7 @@ import { BuilderShell, type BuilderShellProps } from "../components/shell/Builde
 import { mergeBlockDefinitions, type AnyBlockDefinition } from "../core/index.ts";
 import { EMAIL_ROOT_TYPE, emailBlocks } from "./preset.ts";
 import { EmailChecksPanel } from "./EmailChecksPanel.tsx";
+import { PreviewSchemeToggle } from "./PreviewSchemeToggle.tsx";
 import { EmailPreview } from "./preview.tsx";
 import type { EmailBlockOverride } from "./types.ts";
 
@@ -84,6 +85,8 @@ export function EmailBuilder(props: EmailBuilderProps) {
     const labels = { ...DEFAULT_MODE_LABELS, ...modeLabels };
     // Size of the last preview render — what the checks panel measures
     const [previewBytes, setPreviewBytes] = useState<number | undefined>(undefined);
+    // Which version of an email with custom dark colors the preview shows
+    const [previewScheme, setPreviewScheme] = useState<"light" | "dark">("light");
 
     // The Edit/Preview toggle leads the actions slot, ahead of whatever the
     // host put there — through `actions` or `topBarSlots.actions` alike. A
@@ -132,6 +135,7 @@ export function EmailBuilder(props: EmailBuilderProps) {
                         debounceMs={previewDebounceMs}
                         blocks={renderBlocks}
                         onRender={(rendered) => setPreviewBytes(rendered.bytes)}
+                        colorScheme={previewScheme}
                     />
                 )
             }
@@ -143,6 +147,7 @@ export function EmailBuilder(props: EmailBuilderProps) {
             inspector={
                 mode === "preview" ? (
                     <div className="mat:flex mat:h-full mat:flex-col">
+                        <PreviewSchemeToggle value={previewScheme} onChange={setPreviewScheme} />
                         <EmailChecksPanel className="mat:shrink-0" bytes={previewBytes} onNavigate={() => setMode("edit")} />
                         <Divider />
                         <MergeTagValuesPanel className="mat:min-h-0 mat:flex-1" />

@@ -276,7 +276,9 @@ Props: `blocks` (required), `value`, `defaultValue`, `onChange`, `onSelectionCha
 | `<UndoRedoButtons>` | — |
 | `<ShellTopBar>` | `title`, `icon`, `documentName`, `actions`, `slots` (`ShellTopBarSlots`), `save` (read from the shell when omitted), `saveLabels`, `className` |
 | `<SaveControls>` | `save`, `labels?` |
-| `<EmailPreview>` (from `/email`) | `className`, `initialWidth`, `initialHeight`, `debounceMs`, `blocks`, `onRender({ html, text, bytes })` |
+| `<EmailPreview>` (from `/email`) | `className`, `initialWidth`, `initialHeight`, `debounceMs`, `blocks`, `onRender({ html, text, bytes })`, `colorScheme` (`"light"` \| `"dark"`) |
+| `<DarkModeGroup>` (from `/email`) | `props`, `update` — the root inspector's dark-mode settings and dark palette |
+| `<PreviewSchemeToggle>` (from `/email`) | `value`, `onChange` — the preview's light/dark switch, shown for an email with custom dark colors; pair it with `<EmailPreview colorScheme>` |
 | `<EmailChecksPanel>` (from `/email`) | `className`, `bytes`, `onNavigate(blockId \| null)` — the pre-send checks `<EmailBuilder>` shows beside the preview (docs/06 §Checks) |
 
 Every component's props are exported as a type, named after it: `CanvasProps`, `ArtboardProps`, `PaletteProps`, `LayersPanelProps`, `InspectorPanelProps`, `InspectorGroupProps`, `VisibilityGroupProps`, `MergeTagValuesPanelProps`, `ToolbarProps`, `ShellTopBarProps`, `EmailPreviewProps`.
@@ -338,6 +340,11 @@ Types: `InlineTextProps`, `InlineRichTextProps`, `BlockTypographyItemsProps`, `M
 | `validateDocument(document, registry?)` | `ValidationIssue[]` |
 | `DOCUMENT_VERSION` | the version this release writes and migrates up to |
 | `applyLightOnly(html)` | the "keep light colors" pass `renderEmail` runs unless the root sets `colorScheme: "auto"` (on by default) ([docs/06 §Dark mode](../06-email-builder.md#dark-mode)): `color-scheme: light only` meta and CSS, plus Outlook.com `[data-ogsc]`/`[data-ogsb]` rules restoring every inline text and background color |
+| `applyDarkColors(html, darkColors?)` | the "custom dark colors" pass `renderEmail` runs for a root with `colorScheme: "custom"` (docs/06 §Dark mode): every inline text, background and border color gets a dark counterpart, shipped under `@media (prefers-color-scheme: dark)` and Outlook.com's `data-og*` markers |
+| `suggestDarkColor(value, kind)`, `darkColorFor(value, kind, darkColors?)` | the dark color suggested for a light one (a partial inversion: light fills darken, dark text lightens, the rest stays), and the one in effect given the author's palette. `kind` is an `EmailColorKind`: one of `EMAIL_COLOR_KINDS` (`"text"`, `"background"`, `"border"`) |
+| `collectDocumentColors(document, options?)`, `collectEmailColors(html)`, `colorKey(value)` | the distinct colors an export declares, per kind — what a dark palette (`EmailDarkColors`: per kind, `colorKey(light)` → dark) is built over |
+| `forceColorScheme(html, "light" \| "dark")` | pins an export's dark rules off or on, for a preview |
+| `LIGHT_IMAGE_CLASS`, `DARK_IMAGE_CLASS` | the classes of an image's light picture and its dark-mode wrapper, for a custom renderer that swaps pictures the same way |
 | `msoOnly(html)`, `hideFromMso(element)`, `vmlGradientAngle(cssAngle)` | Outlook-only markup for a custom renderer ([docs/06 §Outlook on Windows](../06-email-builder.md#outlook-on-windows)): `msoOnly` emits raw HTML inside `<!--[if mso]>` (escape what goes in; place it inside a td or div), `hideFromMso` wraps an element in `<!--[if !mso]><!-->` so an `msoOnly` sibling can replace it (the element must not carry `[if mso]` comments of its own), `vmlGradientAngle` converts a CSS gradient angle to a VML fill's |
 | `safeUrl(value)` | `string \| undefined` — the URL when its scheme is allowed (`http`, `https`, `mailto`, `tel`, `sms`, or none), else `undefined`. What the email output applies to every `href`/`src` |
 

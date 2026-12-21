@@ -1,4 +1,7 @@
+import type { CSSProperties } from "react";
 import { Img, Link } from "react-email";
+import { DARK_IMAGE_CLASS, LIGHT_IMAGE_CLASS } from "../../dark-mode.ts";
+import { hideFromMso } from "../../mso.ts";
 import { safeUrl } from "../../../core/safe-url.ts";
 import { cssNumber } from "../../../style-props/index.ts";
 import type { EmailRenderer } from "../../types.ts";
@@ -28,9 +31,14 @@ export const imageEmail: EmailRenderer<EmailImageProps> = (props, _children, ctx
     const src = safeUrl(props.src);
     if (!src) return null;
     const width = widthAttribute(props, ctx.availableWidth);
-    const img = (
+    // A dark-mode picture swaps in only when the email ships a dark version
+    // of itself (the root's "Custom dark colors" — ../../dark-mode.ts)
+    const root = ctx.document.blocks[ctx.document.rootId]?.props as { colorScheme?: string } | undefined;
+    const darkSrc = root?.colorScheme === "custom" ? safeUrl(props.darkSrc) : undefined;
+    const picture = (source: string, className?: string) => (
         <Img
-            src={src}
+            className={className}
+            src={source}
             alt={props.alt}
             // The width/height ATTRIBUTES are what Outlook respects (see above);
             // the CSS width stays for every other client, fluid on phones.
@@ -41,6 +49,22 @@ export const imageEmail: EmailRenderer<EmailImageProps> = (props, _children, ctx
             height={emailImageFit(props) === "fill" ? props.size.heightPx : undefined}
             style={emailImageStyles(props)}
         />
+    );
+    const img = darkSrc ? (
+        <>
+            {picture(src, LIGHT_IMAGE_CLASS)}
+            {/* Shipped hidden INLINE and revealed by the dark rules, so a
+                client that reads neither (Gmail, Yahoo) only ever shows the
+                light picture — and kept from Outlook on Windows altogether,
+                which ignores `display: none` here. */}
+            {hideFromMso(
+                <div className={DARK_IMAGE_CLASS} style={{ display: "none", maxHeight: 0, overflow: "hidden", msoHide: "all" } as CSSProperties}>
+                    {picture(darkSrc)}
+                </div>,
+            )}
+        </>
+    ) : (
+        picture(src)
     );
     const href = safeUrl(props.href);
     const content = href ? <Link href={href}>{img}</Link> : img;

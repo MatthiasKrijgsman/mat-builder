@@ -18,6 +18,8 @@ import type { BlockSpec } from "../core/types.ts";
 import { emailRootDefaults } from "./blocks/email-root/styles.ts";
 import { applyMso, elementEnd, escapeHtml } from "./mso.ts";
 import { applyLightOnly } from "./light-only.ts";
+import { applyDarkColors, collectEmailColors, type EmailDarkColors } from "./dark-mode.ts";
+import type { EmailColorKind } from "./color-classes.ts";
 import { wrapForDevices } from "./devices.ts";
 import { emailContainerDefaults } from "./blocks/container/styles.ts";
 import { emailTextDefaults } from "./blocks/text/styles.ts";
@@ -40,6 +42,20 @@ import { emailTableCellDefaults, emailTableDefaults, emailTableRowDefaults } fro
 export type { EmailRenderer, AnyEmailRenderer, EmailBlockOverride, EmailBlockContext, EmailChildNode } from "./types.ts";
 // The "keep light colors" pass renderEmail runs for a root with colorScheme "light".
 export { applyLightOnly } from "./light-only.ts";
+// "Custom dark colors" (docs/06 §Dark mode): the pass for colorScheme "custom",
+// the palette vocabulary an inspector or a backend builds one with, and the
+// preview's scheme pin.
+export {
+    applyDarkColors,
+    collectEmailColors,
+    darkColorFor,
+    suggestDarkColor,
+    forceColorScheme,
+    LIGHT_IMAGE_CLASS,
+    DARK_IMAGE_CLASS,
+    type EmailDarkColors,
+} from "./dark-mode.ts";
+export { colorKey, EMAIL_COLOR_KINDS, type EmailColorKind } from "./color-classes.ts";
 // Outlook-only markup (conditional comments), for custom renderers.
 export { msoOnly, hideFromMso, vmlGradientAngle } from "./mso.ts";
 // Available-width resolution, for a custom parent block that sizes its children.
@@ -427,6 +443,21 @@ export function buildEmailTree(
     return wrapForDevices(markConditional(rendered, node, options), node);
 }
 
+/**
+ * Every distinct color the document's export declares inline, per kind — the
+ * colors a "Custom dark colors" palette covers (docs/06 §Dark mode). Read off
+ * a real render, so it is exactly what `applyDarkColors` will find.
+ */
+export async function collectDocumentColors(
+    document: BuilderDocument,
+    options: BuildEmailTreeOptions = {},
+): Promise<Record<EmailColorKind, string[]>> {
+    const tree = buildEmailTree(document, document.rootId, null, options);
+    if (!tree) return { text: [], background: [], border: [] };
+    // Before the Outlook comments are expanded: VML keeps its own colors
+    return collectEmailColors(await render(tree));
+}
+
 export interface RenderedEmail {
     /** Full-document HTML, prettified unless `pretty: false` — hand this to the ESP */
     html: string;
@@ -552,9 +583,14 @@ export async function renderEmail(
     // and the URL pass below reach the markup inside them too.
     // "Keep light colors" (./light-only.ts) runs first, while the Outlook
     // markup is still encoded in its markers and so left alone.
-    const root = document.blocks[document.rootId]?.props as { colorScheme?: string } | undefined;
-    // On unless the root opts out: absent reads as the default, "light"
-    const outlook = applyMso(root?.colorScheme === "auto" ? prettified : applyLightOnly(prettified));
+    const root = document.blocks[document.rootId]?.props as { colorScheme?: string; darkColors?: EmailDarkColors } | undefined;
+    // Absent reads as the default, "light": keep the design. "custom" ships
+    // the author's dark version (./dark-mode.ts); "auto" leaves it to the client.
+    const schemed =
+        root?.colorScheme === "auto" ? prettified
+        : root?.colorScheme === "custom" ? applyDarkColors(prettified, root.darkColors)
+        : applyLightOnly(prettified);
+    const outlook = applyMso(schemed);
     const personalized = sanitizeUrlAttributes(values ? substitute(outlook, values, true) : outlook);
     // Conditionals wrap LAST: after prettifying, because the adapter's syntax
     // is not HTML and must not go through an HTML parser; after substitution

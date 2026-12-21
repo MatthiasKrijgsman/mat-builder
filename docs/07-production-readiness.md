@@ -210,7 +210,7 @@ The renderer is well-tested at the *unit* level (27 render tests, 16 table tests
 
 Separate problem from B5: mail clients recolor emails on their own. Backgrounds set on the container survive; text colors often don't.
 
-- [ ] Decide the policy (`color-scheme`/`prefers-color-scheme` meta + tested color choices) and document it as a known limitation if we don't implement it.
+- [x] Three policies on the email root (06 §Dark mode): keep light (the default), leave it to the client, or ship custom dark colors and dark-mode images for the clients that take them. Gmail and classic Outlook stay out of reach, bar an experimental button fix. Nothing here has been verified on real clients.
 
 ### C3. Accessibility of the output and the editor
 

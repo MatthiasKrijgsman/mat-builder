@@ -35,6 +35,13 @@ export interface EmailImageProps {
     alt: string;
     /** Optional link target — wraps the image in an anchor */
     href: string;
+    /**
+     * The picture shown in dark mode instead of `src` — a light logo for a
+     * dark page, say. Only used when the email's dark mode is "Custom dark
+     * colors" (docs/06 §Dark mode): it ships hidden next to the light one and
+     * the clients that take a dark version swap the two. Empty = no swap.
+     */
+    darkSrc?: string;
     /** width: fixed px (capped at 100%), full, % of available width, or hug (intrinsic) */
     size: SizeValue;
     /**
@@ -58,6 +65,7 @@ export const emailImageDefaults: EmailImageProps = {
     src: "",
     alt: "",
     href: "",
+    darkSrc: "",
     size: { width: "fixed", widthPx: 552, height: "hug", heightPx: 100 },
     // No `fit` here: defaults are filled in under stored props on both
     // surfaces, so a default would re-crop every image stored before the

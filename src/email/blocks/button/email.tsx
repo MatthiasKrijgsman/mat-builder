@@ -1,7 +1,8 @@
 import { Section } from "react-email";
 import { safeUrl } from "../../../core/safe-url.ts";
-import { cssFontFamily, cssNumber, DEFAULT_WIDTH_PCT, defaultTypography, normalizeBorderRadius, normalizeBorderWidth } from "../../../style-props/index.ts";
+import { cssColor, cssFontFamily, cssNumber, DEFAULT_WIDTH_PCT, defaultTypography, normalizeBorderRadius, normalizeBorderWidth } from "../../../style-props/index.ts";
 import { escapeHtml, hideFromMso, msoOnly, vmlColor, vmlFill } from "../../mso.ts";
+import { GMAIL_BLEND_CLASSES, GMAIL_FILL_CLASS, isWhite } from "../../dark-mode.ts";
 import type { EmailBlockContext, EmailRenderer } from "../../types.ts";
 import { emailRootDefaults, type EmailRootProps } from "../email-root/styles.ts";
 import { emailButtonStyles, emailButtonWrapperStyles, estimateButtonWidth, type EmailButtonProps } from "./styles.ts";
@@ -87,15 +88,46 @@ function fixedWidthBox(props: EmailButtonProps): { width?: number; boxSizing?: "
     return { width: Math.max(0, inner), boxSizing: "content-box" };
 }
 
+/**
+ * The Gmail dark-mode fix (../../dark-mode.ts §Gmail), when the root asks for
+ * it and this button qualifies: a white, opaque label on a solid fill. The
+ * fill to repeat as a gradient, or undefined.
+ */
+function gmailProtectedFill(props: EmailButtonProps, ctx: EmailBlockContext): string | undefined {
+    const root = ctx.document.blocks[ctx.document.rootId]?.props as Partial<EmailRootProps> | undefined;
+    if (root?.gmailButtonFix !== true || props.background?.type !== "solid") return undefined;
+    const type = { ...defaultTypography, ...props.typography };
+    if (!isWhite(type.color) || cssNumber(type.opacity, 100) < 100) return undefined;
+    return cssColor(props.background.color);
+}
+
 export const buttonEmail: EmailRenderer<EmailButtonProps> = (props, _children, ctx) => {
     // A refused href (javascript:, data:, …) renders the button without one
     const href = safeUrl(props.href);
+    const fill = gmailProtectedFill(props, ctx);
+    const [screen, difference] = GMAIL_BLEND_CLASSES;
     return (
         <Section style={emailButtonWrapperStyles(props)}>
             {msoOnly(outlookButton(props, href, ctx))}
             {hideFromMso(
-                <a href={href} target="_blank" style={{ maxWidth: "100%", ...emailButtonStyles(props), ...fixedWidthBox(props) }}>
-                    {props.label}
+                <a
+                    href={href}
+                    target="_blank"
+                    className={fill ? GMAIL_FILL_CLASS : undefined}
+                    style={{
+                        maxWidth: "100%",
+                        ...emailButtonStyles(props),
+                        ...fixedWidthBox(props),
+                        ...(fill ? { backgroundImage: `linear-gradient(${fill}, ${fill})` } : {}),
+                    }}
+                >
+                    {fill ? (
+                        <span className={screen}>
+                            <span className={difference}>{props.label}</span>
+                        </span>
+                    ) : (
+                        props.label
+                    )}
                 </a>,
             )}
         </Section>

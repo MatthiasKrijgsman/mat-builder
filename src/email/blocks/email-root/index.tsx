@@ -4,6 +4,7 @@ import { acceptsEmailContent } from "../../accepts.ts";
 import * as Fields from "../../../components/fields/index.ts";
 import { SpacingGroup, TypographyGroup } from "../../../components/style-groups/index.ts";
 import { InspectorGroup } from "../../../components/inspector/InspectorGroup.tsx";
+import { DarkModeGroup } from "../../DarkModeGroup.tsx";
 import { SIZE_BOX_CLASS, useLabels } from "../../../react/hooks.ts";
 import { defaultBackground, defaultSize } from "../../../style-props/index.ts";
 import { defaultEmailTextStyles, emailRootBodyStyles, emailRootContainerStyles, emailRootDefaults, type EmailRootProps } from "./styles.ts";
@@ -68,13 +69,9 @@ export const emailRootBlock = defineBlock<EmailRootProps>({
           value={ props.backgroundColor }
           onChange={ (backgroundColor) => update({ backgroundColor }) }
         />
-        <Fields.ToggleField
-          label={ t.email.root.keepLightColors }
-          description={ t.email.root.keepLightColorsHint }
-          value={ props.colorScheme !== "auto" }
-          onChange={ (light) => update({ colorScheme: light ? "light" : "auto" }) }
-        />
       </div>
+      <Divider />
+      <DarkModeGroup props={ props } update={ update } />
       <Divider />
       <InspectorGroup label={ t.email.root.details }>
         <Fields.MergeTagTextField

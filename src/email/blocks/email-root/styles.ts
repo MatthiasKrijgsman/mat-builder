@@ -14,6 +14,7 @@ import {
     type TypographyValue,
 } from "../../../style-props/index.ts";
 import type { RichTextTheme } from "../../rich-text/styles.ts";
+import type { EmailDarkColors } from "../../dark-mode.ts";
 
 /*
  * Shared style mapping — the single source of truth consumed by BOTH the
@@ -59,12 +60,28 @@ export interface EmailRootProps {
      *  before the option read as the defaults, which are what they rendered with. */
     textStyles?: EmailTextStyles;
     /**
+     * What the email asks of a client in dark mode (docs/06 §Dark mode).
      * "light" (the default, also for documents stored without the prop) asks
-     * mail clients not to recolor the email in dark mode (color-scheme: light
-     * only, plus Outlook.com overrides — docs/06 §Dark mode). "auto" leaves
-     * it to each client.
+     * it not to recolor the email (color-scheme: light only, plus Outlook.com
+     * overrides). "auto" leaves it to each client. "custom" ships a dark
+     * version of the email — `darkColors`, and each image's dark picture —
+     * for the clients that can be handed one.
      */
-    colorScheme?: "auto" | "light";
+    colorScheme?: "auto" | "light" | "custom";
+    /**
+     * "custom" only: the author's dark counterpart per light color, keyed by
+     * the color as the output writes it (`colorKey`) and by what it is used
+     * for. A color with no entry gets a suggested one (`suggestDarkColor`).
+     */
+    darkColors?: EmailDarkColors;
+    /**
+     * Experimental, off unless set: keeps a button with a white label on a
+     * solid fill as designed in Gmail's dark mode (a one-color gradient over
+     * the fill plus CSS blend modes around the label — button/email.tsx).
+     * Not verified on a device; if Gmail ever changes how it recolors, the
+     * label could become unreadable.
+     */
+    gmailButtonFix?: boolean;
     /**
      * The preheader: the line an inbox shows after the subject. Emitted as
      * hidden text at the very top of the body, padded so the client does not

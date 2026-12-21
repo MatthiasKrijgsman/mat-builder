@@ -213,6 +213,7 @@ export const DEFAULT_LABELS = {
     /** The email preset's own inspector and canvas strings. */
     email: {
         previewTitle: "Email preview",
+        previewScheme: { label: "Preview as", light: "Light mode", dark: "Dark mode" },
         checks: {
             heading: "Checks",
             /** `{size}` of `{limit}`, both already formatted ("42 KB") */
@@ -251,6 +252,8 @@ export const DEFAULT_LABELS = {
             imageUrl: "Image URL",
             altText: "Alt text",
             link: "Link (optional)",
+            darkImage: "Dark mode image (optional)",
+            darkImageHint: "Shown instead in dark mode, when the email's dark mode is set to Custom dark colors.",
             alignment: "Alignment",
             fit: "Image fit",
             fitCover: "Crop",
@@ -277,8 +280,22 @@ export const DEFAULT_LABELS = {
             titleHint: "Read out by screen readers and shown as the tab title of the web version.",
             language: "Language",
             languageHint: "A language tag such as en, nl or pt-BR.",
-            keepLightColors: "Keep light colors in dark mode",
-            keepLightColorsHint: "Asks mail clients not to recolor the email. On by default. Apple Mail and Outlook.com follow it; the Gmail apps and Outlook for Windows invert regardless.",
+            darkMode: {
+                heading: "Dark mode",
+                light: "Keep light colors",
+                auto: "Let the mail client decide",
+                custom: "Custom dark colors",
+                lightHint: "Asks mail clients not to recolor the email. Apple Mail and Outlook.com follow it; the Gmail apps and Outlook for Windows invert regardless.",
+                autoHint: "Each mail client recolors the email its own way.",
+                customHint: "Shown in dark mode by Apple Mail, Outlook.com and the Outlook apps. Gmail, Outlook for Windows, Yahoo and AOL show the light design, recolored their own way.",
+                backgrounds: "Backgrounds",
+                text: "Text",
+                borders: "Borders",
+                reset: "Back to the suggested color",
+                noColors: "Add some content and its colors show up here.",
+                gmailButtonFix: "Protect buttons in Gmail (experimental)",
+                gmailButtonFixHint: "Keeps a button with a white label on a solid fill as designed in Gmail's dark mode. Not verified on every device: check a test send before relying on it.",
+            },
         },
         table: {
             addRow: "Add a row",
