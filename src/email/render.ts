@@ -56,7 +56,7 @@ export * from "./rich-text/index.ts";
 export { withVerticalGap } from "./gap.ts";
 // Responsive stacking (docs/06 §Responsive output): what a custom root or
 // container renderer needs to keep the output stacking on phones.
-export { MOBILE_BREAKPOINT, STACK_CLASS, stackGapClass, responsiveStackingCss } from "./blocks/container/styles.ts";
+export { MOBILE_BREAKPOINT, STACK_CLASS, STACK_PAD_CLASS, stackGapClass, responsiveStackingCss } from "./blocks/container/styles.ts";
 // Pre-send checks (docs/06 §Checks): content mistakes and Gmail's clipping limit.
 export {
     checkEmailDocument,
@@ -514,6 +514,19 @@ export function sanitizeUrlAttributes(html: string): string {
     });
 }
 
+/*
+ * react-email opens the document with the XHTML 1.0 Transitional doctype,
+ * which puts a client that honours it (Apple Mail, a browser opening the
+ * file) in "limited quirks" mode. That mode differs from standards mode in
+ * one rule: a line whose text all sits in styled runs ignores its block's
+ * own line height. So a paragraph of 13px text is a few px shorter per line
+ * there than in the webmail clients — which drop the doctype and render in
+ * their own standards-mode page — and than on the canvas. `<!DOCTYPE html>`
+ * makes every client compute the same line boxes (measured on the samples:
+ * each section equal to the canvas to 0.1px, against up to 19px off before).
+ */
+const standardsDoctype = (html: string): string => html.replace(/^\s*<!DOCTYPE[^>]*>/i, "<!DOCTYPE html>");
+
 /**
  * Renders a document to email HTML and its plain-text variant.
  *
@@ -531,7 +544,7 @@ export async function renderEmail(
         const rootType = document.blocks[document.rootId]?.type ?? "(missing root)";
         throw new Error(`renderEmail: no email renderer for root block type "${rootType}"`);
     }
-    const rendered = await render(tree);
+    const rendered = standardsDoctype(await render(tree));
     const prettified = options.pretty === false ? rendered : await pretty(rendered);
     const text = await render(tree, { plainText: true });
     const values = options.substituteTokens ? (options.values ?? {}) : null;

@@ -72,6 +72,21 @@ function outlookButton(props: EmailButtonProps, href: string | undefined, ctx: E
     );
 }
 
+/**
+ * A fixed-width button states its CONTENT width: the canvas sizes it as a
+ * border-box, but Yahoo and AOL strip `box-sizing`, and the button would grow
+ * by its padding there. Content width + an explicit content-box is the same
+ * box everywhere.
+ */
+function fixedWidthBox(props: EmailButtonProps): { width?: number; boxSizing?: "content-box" } {
+    if (props.size?.width !== "fixed") return {};
+    const padding = props.spacing?.padding;
+    const border = normalizeBorderWidth(props.border?.width);
+    const inner =
+        cssNumber(props.size.widthPx) - cssNumber(padding?.left) - cssNumber(padding?.right) - cssNumber(border.left) - cssNumber(border.right);
+    return { width: Math.max(0, inner), boxSizing: "content-box" };
+}
+
 export const buttonEmail: EmailRenderer<EmailButtonProps> = (props, _children, ctx) => {
     // A refused href (javascript:, data:, …) renders the button without one
     const href = safeUrl(props.href);
@@ -79,7 +94,7 @@ export const buttonEmail: EmailRenderer<EmailButtonProps> = (props, _children, c
         <Section style={emailButtonWrapperStyles(props)}>
             {msoOnly(outlookButton(props, href, ctx))}
             {hideFromMso(
-                <a href={href} target="_blank" style={{ maxWidth: "100%", ...emailButtonStyles(props) }}>
+                <a href={href} target="_blank" style={{ maxWidth: "100%", ...emailButtonStyles(props), ...fixedWidthBox(props) }}>
                     {props.label}
                 </a>,
             )}

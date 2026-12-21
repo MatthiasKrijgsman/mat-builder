@@ -17,6 +17,7 @@ import {
     columnClaim,
     isAutoRow,
     isPlacedByParent,
+    STACK_PAD_CLASS,
     stacksOnMobile,
     stacksReversed,
     type EmailContainerProps,
@@ -202,15 +203,23 @@ function hybridColumns(props: EmailContainerProps, kids: ReactElement[], ctx: Em
                             display: "inline-block",
                             ...sizing,
                             verticalAlign: valign,
-                            paddingLeft,
-                            paddingRight,
-                            boxSizing: "border-box",
                             height,
                             fontSize,
                             textAlign,
                         }}
                     >
-                        {child}
+                        {/* The half-gaps sit on an inner element, so the cell's
+                            width is its whole box without box-sizing — which
+                            Yahoo and AOL strip, wrapping the row. Outlook reads
+                            the ghost cell's padding instead (Word ignores a
+                            div's), so the gap is never doubled there. */}
+                        {paddingLeft > 0 || paddingRight > 0 ? (
+                            <div className={width === undefined || !stacksOnMobile(props) ? undefined : STACK_PAD_CLASS} style={{ paddingLeft, paddingRight }}>
+                                {child}
+                            </div>
+                        ) : (
+                            child
+                        )}
                     </div>,
                     msoOnly("</td>", `close-${index}`),
                 ];

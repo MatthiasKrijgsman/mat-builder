@@ -9,6 +9,7 @@ import {
     effectsToCss,
     cssKeyword,
     cssNumber,
+    normalizeBorderWidth,
     paddingToCss,
     sideShorthand,
     verticalAlignToCss,
@@ -67,6 +68,14 @@ export const emailImageDefaults: EmailImageProps = {
     effects: defaultEffects,
 };
 
+const hasInset = (props: EmailImageProps): boolean => {
+    const padding = props.spacing?.padding;
+    const border = normalizeBorderWidth(props.border?.width);
+    return [padding?.top, padding?.right, padding?.bottom, padding?.left, border.top, border.right, border.bottom, border.left].some(
+        (side) => cssNumber(side) > 0,
+    );
+};
+
 /** The fit in effect: none while the height follows the picture. */
 export const emailImageFit = (props: EmailImageProps): ImageFit | undefined =>
     props.size?.height === "fixed" ? cssKeyword(props.fit, IMAGE_FITS, "fill") : undefined;
@@ -93,6 +102,10 @@ export const emailImageStyles = (props: EmailImageProps): CSSProperties => {
         // the height at all (email.tsx).
         ...(fit && fit !== "fill" ? { objectFit: fit, objectPosition: "center" } : {}),
         display: "block",
+        // Padding and border sit INSIDE the stated width, as on the canvas (a
+        // border-box there). Only emitted when there is any, and best effort:
+        // where box-sizing is stripped (Yahoo, AOL) the picture is wider by them.
+        ...(hasInset(props) ? { boxSizing: "border-box" as const } : {}),
         marginLeft: horizontal === "start" ? 0 : "auto",
         marginRight: horizontal === "end" ? 0 : "auto",
         ...borderToCss(props.border),

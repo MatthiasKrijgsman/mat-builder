@@ -218,7 +218,7 @@ export const DEFAULT_LABELS = {
             /** `{size}` of `{limit}`, both already formatted ("42 KB") */
             size: "{size} of {limit}",
             sizeNear: "Close to the size where Gmail clips an email behind “View entire message”.",
-            sizeOver: "Over the size where Gmail clips an email behind “View entire message”. Shorten it or remove blocks.",
+            sizeOver: "Over the size where Gmail clips an email behind “View entire message”. Shorten it, or send the unformatted HTML (pretty: false), which is far smaller.",
             none: "Nothing to fix",
             /** By `EmailCheckCode` */
             issues: {

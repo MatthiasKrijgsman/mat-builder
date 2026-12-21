@@ -159,6 +159,13 @@ export const containerContentHeight = (props: EmailContainerProps): number | und
 export const MOBILE_BREAKPOINT = 600;
 /** Class on every cell of a container that stacks. */
 export const STACK_CLASS = "mb-stack";
+/**
+ * Class on the element inside a stacking cell that carries the row's half-gaps
+ * as side padding — zeroed once stacked. The gap is NOT on the sized cell
+ * itself: that would need `box-sizing: border-box` to stay inside the cell's
+ * width, which Yahoo and AOL strip, and the columns would wrap there.
+ */
+export const STACK_PAD_CLASS = "mb-stack-pad";
 /** Class carrying the row gap as bottom padding once stacked — one per gap value in use. */
 export const stackGapClass = (gap: number): string => `mb-stack-gap-${Math.max(0, Math.round(gap))}`;
 
@@ -210,6 +217,7 @@ export function responsiveStackingCss(blocks: Record<string, { type: string; pro
     return (
         `@media only screen and (max-width: ${MOBILE_BREAKPOINT}px) {` +
         ` .${STACK_CLASS} { display: block !important; width: 100% !important; max-width: 100% !important; padding-left: 0 !important; padding-right: 0 !important; }` +
+        (gaps.size > 0 ? ` .${STACK_PAD_CLASS} { padding-left: 0 !important; padding-right: 0 !important; }` : "") +
         `${gapRules} }`
     );
 }

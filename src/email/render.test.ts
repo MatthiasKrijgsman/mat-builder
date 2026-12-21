@@ -1061,7 +1061,9 @@ describe("auto rows (docs/06 §Rows)", () => {
         const { html } = await renderEmail(document);
         expect(html).toMatch(/<div style="font-size:0;text-align:center">/);
         // Hug columns shrink to their content: no width, and no stacking class
-        expect(html).toMatch(/<div\s+style="display:inline-block;vertical-align:top;padding-left:0;padding-right:6px/);
+        expect(html).toMatch(/<div\s+style="display:inline-block;vertical-align:top;font-size:14px;text-align:center">/);
+        // …with the half-gap on an inner element (no stacking class: a Hug column does not stack)
+        expect(html).toMatch(/<div\s+style="padding-left:0;padding-right:6px">/);
         expect(html).not.toContain('class="mb-stack');
         // Outlook: a ghost table without a width, placed by align
         expect(html).toContain('<!--[if mso]><table role="presentation" align="center" border="0"');
@@ -1250,6 +1252,15 @@ describe("alignment (docs/06 §Alignment)", () => {
 });
 
 describe("head and inbox metadata", () => {
+    it("opens with the standards-mode doctype, prettified or not", async () => {
+        const document = createDocument(registry, "email-root");
+        for (const pretty of [true, false]) {
+            const { html } = await renderEmail(document, { pretty });
+            expect(html.startsWith("<!DOCTYPE html>")).toBe(true);
+            expect(html.match(/<!DOCTYPE/gi)).toHaveLength(1);
+        }
+    });
+
     it("always declares the viewport and the language", async () => {
         const { html } = await renderEmail(createDocument(registry, "email-root"));
         expect(html).toContain('<meta name="viewport" content="width=device-width, initial-scale=1"');
@@ -1353,5 +1364,38 @@ describe("shared text styles (docs/06 §Text styles)", () => {
     it("refuses a link colour that is not one", async () => {
         const { html } = await renderEmail(withLinkAndHeading({ link: { color: "red;background:url(x)", underline: true }, heading: {} }));
         expect(html).toMatch(/<a[^>]*style="color:#067df7;text-decoration:underline"/);
+    });
+});
+
+describe("rows without box-sizing (Yahoo, AOL)", () => {
+    it("keeps the half-gaps off the sized column, so its width is its whole box", async () => {
+        let document = createDocument(registry, "email-root");
+        const containerId = document.blocks[document.rootId].children.main[0];
+        document = updateProps(document, {
+            id: containerId,
+            patch: { direction: "horizontal", columns: "equal", layout: { horizontal: "start", vertical: "start", gap: 16 } },
+        });
+        for (const index of [0, 1]) {
+            document = insertBlock(document, { type: "text", at: { parentId: containerId, container: "content", index } }, registry).document;
+        }
+        const { html } = await renderEmail(document);
+        // No column relies on border-box: the padding is on the inner element
+        expect(html).not.toMatch(/class="mb-stack( mb-stack-gap-\d+)?"\s+style="[^"]*padding-(left|right)/);
+        expect(html).not.toMatch(/class="mb-stack( mb-stack-gap-\d+)?"\s+style="[^"]*box-sizing/);
+        expect(html).toMatch(/<div\s+class="mb-stack-pad"\s+style="padding-left:0;padding-right:8px">/);
+        expect(html).toMatch(/\.mb-stack-pad \{ padding-left: 0 !important; padding-right: 0 !important; \}/);
+    });
+
+    it("gives a fixed-width button its content width with an explicit content-box", async () => {
+        let document = createDocument(registry, "email-root");
+        const containerId = document.blocks[document.rootId].children.main[0];
+        const inserted = insertBlock(document, { type: "button", at: { parentId: containerId, container: "content", index: 0 } }, registry);
+        document = updateProps(inserted.document, {
+            id: inserted.blockId,
+            patch: { size: { width: "fixed", widthPx: 200, widthPct: 50, height: "hug", heightPx: 100 } },
+        });
+        const { html } = await renderEmail(document);
+        // 200 less 2 × 20 of horizontal padding
+        expect(html).toMatch(/<a[^>]*width:160px;box-sizing:content-box/);
     });
 });
