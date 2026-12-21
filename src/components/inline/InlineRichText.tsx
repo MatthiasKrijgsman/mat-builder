@@ -14,7 +14,7 @@ import {
 } from "@matthiaskrijgsman/mat-ui";
 import type { BlockId } from "../../core/types.ts";
 import { useBuilderState } from "../../react/hooks.ts";
-import { RichText } from "../../email/rich-text/index.ts";
+import { RichText, richTextThemeVars, type RichTextTheme } from "../../email/rich-text/index.ts";
 import type { RichMergeTagNode } from "../../email/rich-text/index.ts";
 import { selectionTypographyItems } from "./SelectionTypographyItems.tsx";
 import { LineHeightPlugin } from "./LineHeightPlugin.tsx";
@@ -54,6 +54,9 @@ export interface InlineRichTextProps {
     /** Extra toolbar building blocks appended (after a divider) to the
      * toolbar's second row — e.g. block-level controls like vertical align. */
     toolbarExtra?: ReactNode;
+    /** Document-wide link/heading styles (the email root's text styles),
+     * applied to the idle view and — as CSS variables — the editing surface. */
+    theme?: RichTextTheme;
 }
 
 /** Theme class map for the editing surface. The classes live in src/style.css
@@ -192,7 +195,7 @@ const renderMergeTag = (node: RichMergeTagNode) => <MergeTagChip label={node.lab
  * conditional). */
 const EXTRA_NODES = [MergeTagNode];
 
-export function InlineRichText({ id, field = "content", value, onChange, style, className, placeholder, toolbarExtra }: InlineRichTextProps) {
+export function InlineRichText({ id, field = "content", value, onChange, style, className, placeholder, toolbarExtra, theme }: InlineRichTextProps) {
     const actions = useBuilderState((s) => s.actions);
     // Inside a composed block these resolve to the COMPOSITE and the prop
     // the binding names; outside one they are `id`/`field` unchanged.
@@ -251,13 +254,15 @@ export function InlineRichText({ id, field = "content", value, onChange, style, 
                     actions.startEditing(editId, editField);
                 }}
             >
-                <RichText content={value} renderMergeTag={renderMergeTag} />
+                <RichText content={value} renderMergeTag={renderMergeTag} theme={theme} />
             </div>
         );
     }
 
     return (
-        <div ref={containerRef} style={style} className={className}>
+        // The theme reaches the editing surface as CSS variables: its elements
+        // are styled by class (style.css), which reads them
+        <div ref={containerRef} style={theme ? { ...style, ...richTextThemeVars(theme) } : style} className={className}>
             <LexicalInline
                 value={value || undefined}
                 onChange={onChange}

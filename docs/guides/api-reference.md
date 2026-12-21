@@ -449,6 +449,7 @@ Stored as serialized Lexical JSON in a `string`. Exported from the root **and** 
 Builders: `richTextParagraph(text, style?)`, `richTextParagraphs(...texts)`, `richTextHeading(text, tag?)`, `richTextMergeTagNode(token, label?, style?)`, `ensureRichText(content)`, `DEFAULT_TEXT_CONTENT`.
 Reading: `richTextToPlain(content)`, `isRichTextContent(value)`, `<RichText>`.
 Styling internals: `TEXT_FORMAT`, `LINE_HEIGHT_STATE_KEY`, `HEADING_SIZES`, `heading`, `parseTextStyle`, `PARAGRAPH_STYLES`, `UL_STYLES`, `OL_STYLES`, `LI_STYLES`, `BLOCKQUOTE_STYLES`, `LINK_STYLES`, `CODE_FONT_FAMILY`.
+Theme: `<RichText theme>` takes a `RichTextTheme` (`{ link?, heading? }` style overrides, merged over the defaults above) — the email root's shared text styles; `richTextThemeVars(theme)` gives the same overrides as CSS custom properties for the editing surface.
 Types: `RichTextDocument`, `RichRootNode`, `RichNode`, `RichTextNode`, `RichElementNode`, `RichHeadingNode`, `RichListNode`, `RichListItemNode`, `RichLinkNode`, `RichLineBreakNode`, `RichMergeTagNode`, `RichNodeBase`, `RichNodeState`, `RichTextProps`.
 
 ---

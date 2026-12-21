@@ -64,6 +64,31 @@ export const BLOCKQUOTE_STYLES: CSSProperties = {
 export const LINK_STYLES: CSSProperties = { color: "#067df7", textDecoration: "underline" };
 export const CODE_FONT_FAMILY = "'Courier New', Courier, monospace";
 
+/**
+ * Document-wide overrides for the elements above — the email root's text
+ * styles (link colour, heading font), resolved once and handed to every
+ * `RichText` so all copy in a document agrees. Each is merged OVER the
+ * element's own defaults, and a run's inline style still wins over both.
+ */
+export interface RichTextTheme {
+    link?: CSSProperties;
+    heading?: CSSProperties;
+}
+
+/**
+ * The same overrides as CSS custom properties, for the EDITING surface: its
+ * elements are styled by class (src/style.css), which reads these with the
+ * defaults above as fallbacks — so entering edit mode never changes a colour.
+ */
+export const richTextThemeVars = (theme: RichTextTheme | undefined): Record<string, string | number> => {
+    const vars: Record<string, string | number> = {};
+    if (theme?.link?.color) vars["--mat-builder-rt-link-color"] = theme.link.color;
+    if (theme?.link?.textDecoration) vars["--mat-builder-rt-link-decoration"] = theme.link.textDecoration as string;
+    if (theme?.heading?.fontFamily) vars["--mat-builder-rt-heading-family"] = theme.heading.fontFamily;
+    if (theme?.heading?.fontWeight !== undefined) vars["--mat-builder-rt-heading-weight"] = theme.heading.fontWeight as number;
+    return vars;
+};
+
 /** Text-node style properties honoured by the renderer. */
 /** Each whitelisted property with the guard its value has to pass — a stored
  * `style` string is document data, and the output serializes it straight into

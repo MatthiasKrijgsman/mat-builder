@@ -1313,3 +1313,45 @@ describe("device visibility (docs/06 §Device visibility)", () => {
         expect(html).toMatch(/\.mb-show-mobile \{ display: block !important/);
     });
 });
+
+describe("shared text styles (docs/06 §Text styles)", () => {
+    function withLinkAndHeading(textStyles?: Record<string, unknown>): BuilderDocument {
+        let document = createDocument(registry, "email-root");
+        if (textStyles) document = updateProps(document, { id: document.rootId, patch: { textStyles } });
+        const containerId = document.blocks[document.rootId].children.main[0];
+        const inserted = insertBlock(document, { type: "text", at: { parentId: containerId, container: "content", index: 0 } }, registry);
+        const content = JSON.stringify({
+            root: {
+                type: "root",
+                children: [
+                    { type: "heading", tag: "h2", children: [{ type: "text", text: "Title", format: 0, style: "" }] },
+                    { type: "paragraph", children: [{ type: "link", url: "https://example.com", children: [{ type: "text", text: "a link", format: 0, style: "" }] }] },
+                ],
+            },
+        });
+        return updateProps(inserted.document, { id: inserted.blockId, patch: { content } });
+    }
+
+    it("renders the defaults a document always had", async () => {
+        const { html } = await renderEmail(withLinkAndHeading());
+        expect(html).toMatch(/<a[^>]*style="color:#067df7;text-decoration:underline"/);
+        expect(html).toMatch(/<h2[^>]*font-weight:500/);
+    });
+
+    it("applies the root's link and heading styles to every text block", async () => {
+        const { html } = await renderEmail(
+            withLinkAndHeading({
+                link: { color: "#b91c1c", underline: false },
+                heading: { fontFamily: "Georgia, 'Times New Roman', serif", fontWeight: 700 },
+            }),
+        );
+        expect(html).toMatch(/<a[^>]*style="color:#b91c1c;text-decoration:none"/);
+        expect(html).toMatch(/<h2[^>]*font-weight:700/);
+        expect(html).toMatch(/<h2[^>]*font-family:Georgia/);
+    });
+
+    it("refuses a link colour that is not one", async () => {
+        const { html } = await renderEmail(withLinkAndHeading({ link: { color: "red;background:url(x)", underline: true }, heading: {} }));
+        expect(html).toMatch(/<a[^>]*style="color:#067df7;text-decoration:underline"/);
+    });
+});
