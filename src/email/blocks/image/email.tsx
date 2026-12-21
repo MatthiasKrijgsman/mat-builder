@@ -3,7 +3,7 @@ import { safeUrl } from "../../../core/safe-url.ts";
 import { cssNumber } from "../../../style-props/index.ts";
 import type { EmailRenderer } from "../../types.ts";
 import { boxWidth } from "../../width.ts";
-import { emailImageMarginPadding, emailImageStyles, type EmailImageProps } from "./styles.ts";
+import { emailImageMarginPadding, emailImagePlacement, emailImageStyles, type EmailImageProps } from "./styles.ts";
 
 const ALIGN = { start: "left", center: "center", end: "right" } as const;
 
@@ -53,7 +53,7 @@ export const imageEmail: EmailRenderer<EmailImageProps> = (props, _children, ctx
                 <tbody>
                     <tr>
                         <td
-                            align={ALIGN[props.layout?.horizontal === "start" || props.layout?.horizontal === "end" ? props.layout.horizontal : "center"]}
+                            align={ALIGN[emailImagePlacement(props)]}
                             style={margin ? { padding: margin } : undefined}
                         >
                             {content}

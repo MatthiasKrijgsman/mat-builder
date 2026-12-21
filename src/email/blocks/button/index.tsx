@@ -60,6 +60,7 @@ export const buttonBlock = defineBlock<EmailButtonProps>({
             <LayoutGroup
                 label={t.email.button.alignment}
                 fields={["horizontal", "vertical"]}
+                self
                 value={props.layout}
                 onChange={(layout) => update({ layout })}
             />

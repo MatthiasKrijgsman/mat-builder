@@ -1,9 +1,10 @@
 import { cssNumber, DEFAULT_WIDTH_PCT, uniformSides, type SizeValue } from "../style-props/index.ts";
 import { emailRootDefaults, type EmailRootProps } from "./blocks/email-root/styles.ts";
-import { autoRowColumns, columnClaim, isAutoRow, rowChildProps, type EmailContainerProps } from "./blocks/container/styles.ts";
+import { autoRowColumns, columnClaim, containerChildProps, isAutoRow, type EmailContainerProps } from "./blocks/container/styles.ts";
 import { estimateButtonWidth, type EmailButtonProps } from "./blocks/button/styles.ts";
 import type { EmailChildNode } from "./types.ts";
 import type { EmailTableCellProps } from "./blocks/table/styles.ts";
+import { resolveSelfAlign } from "./align.ts";
 
 /*
  * Available width, in px, threaded down the export walk (docs/06 §Outlook).
@@ -140,12 +141,14 @@ export function autoRowWidths(props: EmailContainerProps, children: EmailChildNo
 }
 
 /**
- * The props a child renders with inside its parent, per parent type — the
- * one adjustment today: a Percent child of an auto row fills its column,
- * whose width the percentage already set (container/styles.ts §rowChildProps).
+ * The props a child renders with inside its parent, per parent type: a
+ * Percent child of an auto row fills its column, whose width the percentage
+ * already set, and a self-aligned child (image, button) set to "auto" takes
+ * its parent's alignment (container/styles.ts §containerChildProps, ./align.ts).
  */
 export const emailChildProps: Record<string, (parentProps: Props, childProps: Props) => Props> = {
-    container: (parentProps, childProps) => rowChildProps(parentProps as unknown as EmailContainerProps, childProps),
+    container: (parentProps, childProps) => containerChildProps(parentProps as unknown as EmailContainerProps, childProps),
+    "table-cell": (parentProps, childProps) => resolveSelfAlign("table-cell", parentProps, childProps),
 };
 
 /** A child as its parent sees it: type plus the props it renders with. */

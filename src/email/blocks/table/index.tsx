@@ -1,4 +1,5 @@
 import { IconLayoutRows, IconSquare, IconTable } from "@tabler/icons-react";
+import { resolveSelfAlign } from "../../align.ts";
 import { Divider } from "@matthiaskrijgsman/mat-ui";
 import { defineBlock } from "../../../core/define-block.ts";
 import { acceptsEmailContent } from "../../accepts.ts";
@@ -260,6 +261,12 @@ export const tableCellBlock = defineBlock<EmailTableCellProps>({
             layout: "vertical",
             accepts: acceptsEmailContent,
             placeholder: "Empty cell",
+            // A self-aligned child (image, button) set to "auto" follows the
+            // cell's own alignment (../../align.ts)
+            getChildLayout: (props, childProps) => {
+                const resolved = resolveSelfAlign("table-cell", props, childProps);
+                return resolved === childProps ? undefined : { props: resolved };
+            },
         },
     ],
     onCreate: () => ({ children: { content: [{ type: "text" }] } }),

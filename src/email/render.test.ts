@@ -6,7 +6,7 @@ import type { BuilderDocument } from "../core/types.ts";
 import type { BlockVisibility } from "../core/visibility.ts";
 import { emailBlocks } from "./index.tsx";
 import { applyMso, vmlGradientAngle } from "./mso.ts";
-import { emailContainerDefaults, emailContainerSlotStyles, rowChildLayout } from "./blocks/container/styles.ts";
+import { emailContainerDefaults, containerChildLayout, emailContainerSlotStyles } from "./blocks/container/styles.ts";
 import { applyLightOnly, buildEmailTree, renderEmail, sanitizeUrlAttributes } from "./render.ts";
 import { richTextHeading, richTextMergeTagNode, richTextParagraph } from "./rich-text/index.ts";
 
@@ -968,7 +968,8 @@ describe("Outlook on Windows (docs/06)", () => {
 
         const narrow = await renderEmail(buildImageColumns({ width: "fixed", widthPx: 120 }));
         expect(narrow.html.match(/<img[^>]*width="120"/g)).toHaveLength(2);
-        expect(narrow.html).toMatch(/<td align="center">\s*<img/);
+        // "auto": the image sits where its container aligns it — start by default
+        expect(narrow.html).toMatch(/<td align="left">\s*<img/);
     });
 
     it("leaves no marker behind, even where the prettifier split the tag", async () => {
@@ -1085,15 +1086,21 @@ describe("auto rows (docs/06 §Rows)", () => {
     it("lays children out on the canvas the way the output sizes them", () => {
         const row = { ...emailContainerDefaults, direction: "horizontal" as const, columns: "auto" as const };
         const size = (width: string) => ({ size: { width, widthPx: 120, widthPct: 30, height: "hug", heightPx: 10 } });
-        expect(rowChildLayout(row, size("full"))?.style).toEqual({ flex: "1 1 0%", minWidth: 0 });
-        expect(rowChildLayout(row, size("hug"))?.style).toEqual({ flex: "0 1 auto", minWidth: 0 });
-        expect(rowChildLayout(row, {})?.style).toEqual({ flex: "1 1 0%", minWidth: 0 }); // no size prop = Fill
-        const percent = rowChildLayout(row, size("percent"));
+        expect(containerChildLayout(row, size("full"), "container")?.style).toEqual({ flex: "1 1 0%", minWidth: 0 });
+        expect(containerChildLayout(row, size("hug"), "container")?.style).toEqual({ flex: "0 1 auto", minWidth: 0 });
+        expect(containerChildLayout(row, {}, "container")?.style).toEqual({ flex: "1 1 0%", minWidth: 0 }); // no size prop = Fill
+        const percent = containerChildLayout(row, size("percent"), "container");
         expect(percent?.style).toEqual({ flex: "0 1 30%", minWidth: 0 });
         expect((percent?.props?.size as { width: string }).width).toBe("full");
-        // Equal rows (and rows stored before the option) leave the slot's equal split alone
-        expect(rowChildLayout({ ...row, columns: "equal" }, size("hug"))).toBeUndefined();
-        expect(rowChildLayout({ ...row, columns: undefined }, size("hug"))).toBeUndefined();
+        // Equal rows (and rows stored before the option) leave the slot's equal
+        // split alone: a Fill child gets nothing, a narrower one is placed in its cell
+        expect(containerChildLayout({ ...row, columns: "equal" }, size("full"), "container")).toBeUndefined();
+        expect(containerChildLayout({ ...row, columns: undefined }, {}, "text")).toBeUndefined();
+        expect(containerChildLayout({ ...row, columns: "equal" }, size("hug"), "container")?.style).toEqual({
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "flex-start",
+        });
         expect(emailContainerSlotStyles({ ...row, layout: { ...row.layout, horizontal: "center" } })?.justifyContent).toBe("center");
     });
 });
@@ -1114,7 +1121,7 @@ describe("image margins", () => {
                 spacing: { padding: { top: 0, right: 0, bottom: 0, left: 0 }, margin: { top: 10, right: 20, bottom: 30, left: 40 } },
             }),
         );
-        expect(html).toMatch(/<td\s+align="center"\s+style="padding:10px 20px 30px 40px">/);
+        expect(html).toMatch(/<td\s+align="left"\s+style="padding:10px 20px 30px 40px">/);
         // 552 in the seeded container, less 20 + 40 of margin
         expect(html).toMatch(/<img[^>]*width="492"/);
     });
@@ -1162,5 +1169,67 @@ describe("keep light colors (docs/06 §Dark mode)", () => {
         expect(applyLightOnly('<html><head></head><td class="mb-stack" style="color:#111">x</td></html>')).toContain(
             '<td class="mb-stack mb-lc0" style="color:#111">',
         );
+    });
+});
+
+describe("alignment (docs/06 §Alignment)", () => {
+    const sizeOf = (width: string, widthPx = 300) => ({ width, widthPx, widthPct: 50, height: "hug", heightPx: 100 });
+
+    function buildStack(horizontal: string, child: { type: string; props?: Record<string, unknown> }) {
+        let document = createDocument(registry, "email-root");
+        const containerId = document.blocks[document.rootId].children.main[0];
+        document = updateProps(document, { id: containerId, patch: { layout: { horizontal, vertical: "start", gap: 0 } } });
+        const inserted = insertBlock(document, { type: child.type, at: { parentId: containerId, container: "content", index: 0 } }, registry);
+        document = child.props ? updateProps(inserted.document, { id: inserted.blockId, patch: child.props }) : inserted.document;
+        return document;
+    }
+
+    it("places a narrower child container with a cell align and an Outlook ghost table", async () => {
+        const { html } = await renderEmail(buildStack("center", { type: "container", props: { size: sizeOf("fixed") } }));
+        expect(html).toMatch(/<td align="center">\s*<!--\[if mso\]><table role="presentation" align="center" width="300"/);
+        // The fixed box shrinks with a narrow screen instead of overflowing it
+        expect(html).toMatch(/width:300px;height:auto;max-width:100%/);
+    });
+
+    it("leaves a Hug child's ghost table without a width and a Fill child unwrapped", async () => {
+        const hug = await renderEmail(buildStack("end", { type: "container", props: { size: sizeOf("hug") } }));
+        expect(hug.html).toMatch(/<td align="right">\s*<!--\[if mso\]><table role="presentation" align="right" border="0"/);
+        const fill = await renderEmail(buildStack("center", { type: "container", props: { size: sizeOf("full") } }));
+        expect(fill.html).not.toMatch(/<td align="center">/);
+    });
+
+    it("gives an image and a button set to auto their container's alignment", async () => {
+        const image = await renderEmail(
+            buildStack("end", { type: "image", props: { src: "https://example.com/a.png", size: sizeOf("fixed", 120) } }),
+        );
+        expect(image.html).toMatch(/<td align="right">\s*<img/);
+        expect(image.html).toMatch(/margin-left:auto;margin-right:0/);
+        const button = await renderEmail(buildStack("center", { type: "button" }));
+        expect(button.html).toMatch(/role="presentation"\s+style="text-align:center"/);
+    });
+
+    it("lets a block's own alignment override its container", async () => {
+        const { html } = await renderEmail(
+            buildStack("end", {
+                type: "image",
+                props: { src: "https://example.com/a.png", size: sizeOf("fixed", 120), layout: { horizontal: "center", vertical: "start", gap: 0 } },
+            }),
+        );
+        expect(html).toMatch(/<td align="center">\s*<img/);
+    });
+
+    it("places children on the canvas the same way", () => {
+        const stack = { ...emailContainerDefaults, layout: { ...emailContainerDefaults.layout, horizontal: "center" as const } };
+        expect(containerChildLayout(stack, { size: sizeOf("fixed") }, "container")?.style).toEqual({
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+        });
+        // A self-aligned block is not wrapped: its "auto" is resolved instead
+        const image = containerChildLayout(stack, { size: sizeOf("fixed"), layout: { horizontal: "auto", vertical: "start", gap: 0 } }, "image");
+        expect(image?.style).toBeUndefined();
+        expect((image?.props?.layout as { horizontal: string }).horizontal).toBe("center");
+        // An explicit choice is left alone
+        expect(containerChildLayout(stack, { layout: { horizontal: "start", vertical: "start", gap: 0 } }, "button")).toBeUndefined();
     });
 });

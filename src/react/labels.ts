@@ -171,6 +171,7 @@ export const DEFAULT_LABELS = {
             heading: "Layout",
             horizontalAlign: "Horizontal align",
             verticalAlign: "Vertical align",
+            auto: "Auto (follow the container)",
             start: "Start",
             center: "Center",
             middle: "Middle",

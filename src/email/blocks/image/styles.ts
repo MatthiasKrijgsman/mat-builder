@@ -17,6 +17,7 @@ import {
     type SizeValue,
     type SpacingValue,
 } from "../../../style-props/index.ts";
+import { toPlacement, type Placement } from "../../align.ts";
 
 export interface EmailImageProps {
     src: string;
@@ -25,7 +26,9 @@ export interface EmailImageProps {
     href: string;
     /** width: fixed px (capped at 100%), full, % of available width, or hug (intrinsic) */
     size: SizeValue;
-    /** horizontal = self-alignment within the parent (margin-auto technique) */
+    /** horizontal = where the picture sits in its parent: "auto" follows the
+     *  parent container's alignment (resolved by the parent before render —
+     *  ../../align.ts), any other value overrides it (margin-auto technique) */
     layout: LayoutValue;
     border: BorderValue;
     /** padding on the picture; margin = space around it, emitted as padding on
@@ -39,14 +42,19 @@ export const emailImageDefaults: EmailImageProps = {
     alt: "",
     href: "",
     size: { width: "fixed", widthPx: 552, height: "hug", heightPx: 100 },
-    layout: { ...defaultLayout, horizontal: "center" },
+    layout: { ...defaultLayout, horizontal: "auto" },
     border: defaultBorder,
     spacing: defaultSpacing,
     effects: defaultEffects,
 };
 
+/** Where the picture sits. A document stored before images had a layout
+ *  centred them; an unresolved "auto" (a parent that does not place) is start. */
+export const emailImagePlacement = (props: EmailImageProps): Placement =>
+    props.layout?.horizontal === undefined ? "center" : toPlacement(props.layout.horizontal);
+
 export const emailImageStyles = (props: EmailImageProps): CSSProperties => {
-    const horizontal = props.layout?.horizontal ?? "center";
+    const horizontal = emailImagePlacement(props);
     return {
         width:
             props.size?.width === "fixed" ? props.size.widthPx

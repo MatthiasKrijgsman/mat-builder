@@ -78,6 +78,7 @@ export const imageBlock = defineBlock<EmailImageProps>({
             <LayoutGroup
                 label={t.email.image.alignment}
                 fields={["horizontal", "vertical"]}
+                self
                 value={props.layout}
                 onChange={(layout) => update({ layout })}
             />

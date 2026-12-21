@@ -4,7 +4,8 @@ import { safeUrl } from "../../../core/safe-url.ts";
 import { withVerticalGap } from "../../gap.ts";
 import { escapeHtml, msoOnly, vmlFill } from "../../mso.ts";
 import type { EmailBlockContext, EmailRenderer } from "../../types.ts";
-import { autoRowWidths, boxWidth, containerInnerWidth } from "../../width.ts";
+import { autoRowWidths, boxWidth, childWidth, containerInnerWidth } from "../../width.ts";
+import { parentPlacement } from "../../align.ts";
 import { cssNumber, horizontalToTextAlign, verticalToVerticalAlign } from "../../../style-props/index.ts";
 import { emailRootDefaults, type EmailRootProps } from "../email-root/styles.ts";
 import {
@@ -12,7 +13,9 @@ import {
     emailContainerCellClass,
     emailContainerCellStyles,
     emailContainerStyles,
+    columnClaim,
     isAutoRow,
+    isPlacedByParent,
     stacksOnMobile,
     type EmailContainerProps,
 } from "./styles.ts";
@@ -75,6 +78,49 @@ function outlookBackground(props: EmailContainerProps, ctx: EmailBlockContext): 
 }
 
 const ALIGN = { start: "left", center: "center", end: "right" } as const;
+
+/**
+ * Parent-owned alignment (docs/06 §Alignment): each child narrower than this
+ * container — Fixed, Percent or Hug, and not a block that aligns itself — is
+ * put in a full-width cell whose `align` places it. `align` on a cell is the
+ * one placement every client honours for a nested table: browsers and
+ * webmail map it to a block-level text-align, and Outlook on Windows reads
+ * it too. Outlook additionally gets a ghost table carrying the same `align`
+ * and the child's width in px, because Word ignores `max-width` and reads a
+ * table's own alignment before its cell's.
+ *
+ * Applies to a stack and to an equal row's cells; an auto row sizes each
+ * column to its child, so there is nothing left to place.
+ */
+function placeChildren(props: EmailContainerProps, kids: ReactElement[], ctx: EmailBlockContext): ReactElement[] {
+    const nodes = ctx.childNodes.content ?? [];
+    const align = ALIGN[parentPlacement("container", props as unknown as Record<string, unknown>)];
+    return kids.map((kid, index) => {
+        const node = nodes[index];
+        if (!node || !isPlacedByParent(node.type, node.ownProps)) return kid;
+        const room = childWidth("container", props as unknown as Record<string, unknown>, ctx.availableWidth, "content", index, nodes, ctx.siblingCount);
+        const claim = columnClaim(node.ownProps);
+        const size = node.ownProps.size as Parameters<typeof boxWidth>[0];
+        const margin = (node.ownProps.spacing as { margin?: unknown } | undefined)?.margin;
+        // Hug has no width to state: the ghost table shrinks to its content
+        const width = claim.kind === "hug" ? undefined : Math.round(boxWidth(size, room, margin));
+        return (
+            <table key={kid.key ?? index} role="presentation" width="100%" border={0} cellPadding={0} cellSpacing={0}>
+                <tbody>
+                    <tr>
+                        <td align={align}>
+                            {msoOnly(
+                                `<table role="presentation" align="${align}"${width === undefined ? "" : ` width="${width}"`} border="0" cellpadding="0" cellspacing="0"><tr><td>`,
+                            )}
+                            {kid}
+                            {msoOnly("</td></tr></table>")}
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        );
+    });
+}
 
 /**
  * Hybrid columns: inline-block divs inside a `font-size: 0` wrapper (it kills
@@ -212,7 +258,9 @@ function autoTableRow(props: EmailContainerProps, kids: ReactElement[], ctx: Ema
 }
 
 export const containerEmail: EmailRenderer<EmailContainerProps> = (props, children, ctx) => {
-    const kids = children.content ?? [];
+    // An auto row sizes its columns to its children; everywhere else the
+    // container's alignment places the ones narrower than it.
+    const kids = isAutoRow(props) ? (children.content ?? []) : placeChildren(props, children.content ?? [], ctx);
     const gap = props.layout?.gap ?? 0;
     const height = containerContentHeight(props);
     const vertical = props.layout?.vertical ?? "start";

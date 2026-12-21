@@ -14,13 +14,13 @@ import {
 import { SIZE_BOX_CLASS, useLabels } from "../../../react/hooks.ts";
 import { formatLabel, type BuilderLabels } from "../../../react/labels.ts";
 import {
+  containerChildLayout,
   type ContainerDirection,
   emailContainerDefaults,
   emailContainerEditStyles,
   type EmailContainerProps,
   emailContainerSlotStyles,
   MOBILE_BREAKPOINT,
-  rowChildLayout,
 } from "./styles.ts";
 
 /** Leaf types (no containers of their own) — what containers accept besides nesting themselves. */
@@ -53,8 +53,10 @@ export const containerBlock = defineBlock<EmailContainerProps>({
       placeholder: "Drop content here",
       getGap: (props) => (props as unknown as EmailContainerProps).layout?.gap,
       getSlotStyle: (props) => emailContainerSlotStyles(props as unknown as EmailContainerProps),
-      // Auto rows: each child's own width sizes its column (docs/06 §Rows)
-      getChildLayout: (props, childProps) => rowChildLayout(props as unknown as EmailContainerProps, childProps),
+      // Auto rows: each child's own width sizes its column (docs/06 §Rows);
+      // stacks and equal rows: the container's alignment places its children
+      getChildLayout: (props, childProps, childType) =>
+        containerChildLayout(props as unknown as EmailContainerProps, childProps, childType),
     },
   ],
   // New containers get Figma-style rows; stored ones without the prop keep

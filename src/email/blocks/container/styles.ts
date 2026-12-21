@@ -24,6 +24,7 @@ import {
     type SpacingValue,
     type VerticalAlign,
 } from "../../../style-props/index.ts";
+import { EMAIL_SELF_ALIGNED_TYPES, parentPlacement, resolveSelfAlign, type Placement } from "../../align.ts";
 
 /*
  * Container — the single Figma-style layout block (replaces the old
@@ -80,6 +81,9 @@ export const emailContainerDefaults: EmailContainerProps = {
 export const emailContainerStyles = (props: EmailContainerProps): CSSProperties => ({
     // Margins subtract from a "full" width instead of overflowing the parent
     ...sizeToCss(props.size, props.spacing?.margin),
+    // A fixed width is a design-width figure: on a narrower screen (a phone)
+    // the box shrinks with its parent instead of overflowing it
+    ...(props.size?.width === "fixed" ? { maxWidth: "100%" } : {}),
     ...backgroundToCss(props.background),
     ...borderToCss(props.border),
     ...spacingToCss(props.spacing),
@@ -201,6 +205,12 @@ const VERTICAL_TO_FLEX: Record<VerticalAlign, CSSProperties["justifyContent"]> =
     stretch: "flex-start",
 };
 
+const PLACEMENT_TO_FLEX: Record<Placement, "flex-start" | "center" | "flex-end"> = {
+    start: "flex-start",
+    center: "center",
+    end: "flex-end",
+};
+
 /**
  * Canvas-only frame styles — a flex column so a fixed height can vertically
  * place the content slot (the email render's td vertical-align equivalent).
@@ -217,8 +227,10 @@ export const emailContainerEditStyles = (props: EmailContainerProps): CSSPropert
 export const emailContainerSlotStyles = (props: EmailContainerProps): CSSProperties | undefined =>
     props.direction === "horizontal"
         ? {
-              alignItems: props.layout?.vertical === "stretch" ? "stretch" : VERTICAL_TO_FLEX[props.layout?.vertical ?? "start"],
-              ...(isAutoRow(props) ? { justifyContent: HORIZONTAL_TO_JUSTIFY[props.layout?.horizontal ?? "start"] ?? "flex-start" } : {}),
+              // (No "stretch": the output cannot make columns equally tall, so
+              // the canvas does not pretend to.)
+              alignItems: VERTICAL_TO_FLEX[props.layout?.vertical ?? "start"] ?? "flex-start",
+              ...(isAutoRow(props) ? { justifyContent: PLACEMENT_TO_FLEX[parentPlacement("container", props as unknown as Record<string, unknown>)] } : {}),
           }
         : undefined;
 
@@ -289,40 +301,58 @@ export function autoRowColumns(
     return widths.map((width) => (width === undefined ? undefined : Math.floor(width * scale)));
 }
 
-const HORIZONTAL_TO_JUSTIFY: Record<string, CSSProperties["justifyContent"]> = {
-    start: "flex-start",
-    center: "center",
-    end: "flex-end",
-};
+/**
+ * Is this child placed by its parent's alignment wrapper? True for a child
+ * narrower than its parent (Fixed, Percent or Hug) that does not draw its
+ * own alignment (docs/06 §Alignment). A Fill child has nowhere to go.
+ */
+export const isPlacedByParent = (childType: string, childProps: Record<string, unknown> | undefined): boolean =>
+    !EMAIL_SELF_ALIGNED_TYPES.includes(childType) && columnClaim(childProps).kind !== "fill";
 
 /**
- * Canvas: the flex item style of a child in a horizontal row — the equal
- * split for "equal" rows, the child's own claim for "auto" rows — plus,
- * for a Percent child of an auto row, the props it renders with: its
- * percentage sizes the COLUMN, and the block fills that column (without
- * this the percentage would apply twice). The output walk makes the same
- * substitution (`rowChildProps`).
+ * Canvas: how a child sits in a container (`ContainerDef.getChildLayout`).
+ *
+ * - An auto row: the child's own width claims its column (its flex item
+ *   style), and a Percent child fills that column instead of taking the
+ *   percentage a second time.
+ * - A stack, or an equal row's cell: a child narrower than its parent is
+ *   placed by the parent's horizontal alignment — the wrapper becomes a flex
+ *   column whose cross-axis alignment does the placing (and lets a Hug child
+ *   shrink to its content, as a table does in the output).
+ *
+ * Either way a self-aligned child (image, button) set to "auto" renders with
+ * the parent's alignment. The output walk makes the same substitutions
+ * (`containerChildProps`) and wraps the same children (container/email.tsx).
  */
-export function rowChildLayout(
+export function containerChildLayout(
     parent: EmailContainerProps,
     childProps: Record<string, unknown>,
+    childType: string,
 ): { style?: CSSProperties; props?: Record<string, unknown> } | undefined {
-    if (!isAutoRow(parent)) return undefined;
-    const claim = columnClaim(childProps);
-    switch (claim.kind) {
-        case "fill":
-            return { style: { flex: "1 1 0%", minWidth: 0 } };
-        case "fixed":
-            return { style: { flex: "0 1 auto", minWidth: 0 } };
-        case "percent":
-            return { style: { flex: `0 1 ${claim.pct}%`, minWidth: 0 }, props: rowChildProps(parent, childProps) };
-        case "hug":
-            return { style: { flex: "0 1 auto", minWidth: 0 } };
+    const resolved = containerChildProps(parent, childProps);
+    const props = resolved === childProps ? undefined : resolved;
+    if (isAutoRow(parent)) {
+        const claim = columnClaim(childProps);
+        const style: CSSProperties =
+            claim.kind === "fill" ? { flex: "1 1 0%", minWidth: 0 }
+            : claim.kind === "percent" ? { flex: `0 1 ${claim.pct}%`, minWidth: 0 }
+            : { flex: "0 1 auto", minWidth: 0 };
+        return { style, props };
     }
+    if (isPlacedByParent(childType, childProps)) {
+        const placement = parentPlacement("container", parent as unknown as Record<string, unknown>);
+        return { style: { display: "flex", flexDirection: "column", alignItems: PLACEMENT_TO_FLEX[placement] }, props };
+    }
+    return props ? { props } : undefined;
 }
 
-/** The props a child renders with inside `parent` — a Percent child of an auto row fills its column. */
-export function rowChildProps(parent: EmailContainerProps, childProps: Record<string, unknown>): Record<string, unknown> {
-    if (!isAutoRow(parent) || columnClaim(childProps).kind !== "percent") return childProps;
-    return { ...childProps, size: { ...(childProps.size as SizeValue), width: "full" } };
+/**
+ * The props a child renders with inside `parent`: a Percent child of an auto
+ * row fills its column (the percentage sized the COLUMN), and a self-aligned
+ * child set to "auto" takes the container's alignment.
+ */
+export function containerChildProps(parent: EmailContainerProps, childProps: Record<string, unknown>): Record<string, unknown> {
+    const aligned = resolveSelfAlign("container", parent as unknown as Record<string, unknown>, childProps);
+    if (!isAutoRow(parent) || columnClaim(childProps).kind !== "percent") return aligned;
+    return { ...aligned, size: { ...(aligned.size as SizeValue), width: "full" } };
 }

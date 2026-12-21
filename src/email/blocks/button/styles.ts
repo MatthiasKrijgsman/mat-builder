@@ -49,7 +49,8 @@ export const emailButtonDefaults: EmailButtonProps = {
     typography: { ...defaultTypography, color: "#ffffff", align: "center" },
     // padding = inner button padding, margin = space around the button
     spacing: { padding: symmetricSides(12, 20), margin: uniformSides(0) },
-    layout: defaultLayout,
+    // "auto": the button sits where its parent container aligns it (../../align.ts)
+    layout: { ...defaultLayout, horizontal: "auto" },
     effects: defaultEffects,
 };
 
